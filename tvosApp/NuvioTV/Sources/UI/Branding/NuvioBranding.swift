@@ -43,7 +43,7 @@ enum NuvioBranding {
     }
 
     static func wantedIconName(appIcon: NuvioAppIcon, seasonalHat: Bool) -> String? {
-        seasonalHat ? appIcon.seasonalHomeScreenIconName : appIcon.homeScreenIconName
+        appIcon == .classic ? nil : (seasonalHat ? appIcon.seasonalHomeScreenIconName : appIcon.homeScreenIconName)
     }
 
     /// Puts the Home Screen icon in line with the chosen icon and Seasonal Effects.
@@ -394,44 +394,13 @@ struct LaunchSplashOverlay: View {
         Group {
             if visible {
                 Group {
-                switch kind {
-                case .logoAnimation:
                     ZStack {
-                        Self.animationBackground
-                        // The seasonal hat, when worn, is part of the animation.
-                        LottieView(animation: Self.logoAnimation(for: icon, hat: seasonalHat))
-                            .resizable()
-                            .playing(loopMode: .playOnce)
-                            .frame(width: Self.animationSide, height: Self.animationSide)
-                            .offset(y: Self.animationOffsetY)
+                        Color.black
+                        VStack(spacing: 6) {
+                            Image("Ember").resizable().frame(width: 210, height: 210)
+                            Text("Emberdeck").font(.system(size: 84, weight: .bold, design: .rounded))
+                        }
                     }
-                case .wordmarkAnimation:
-                    ZStack {
-                        Color("SplashScreenBackground")
-                        LottieView(animation: Self.wordmarkAnimation(hat: seasonalHat))
-                            .resizable()
-                            .playing(.fromFrame(Self.wordmarkFirstFrame, toFrame: Self.lastFrame, loopMode: .playOnce))
-                            .frame(width: Self.wordmarkSide, height: Self.wordmarkSide)
-                            .offset(x: Self.wordmarkOffsetX)
-                    }
-                case .banner:
-                    if let banner = Self.banner {
-                        Image(uiImage: banner)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .overlay { if seasonalHat { StillChristmasHat() } }
-                    }
-                case .wordmark:
-                    // The app's own launch screen: the wordmark fitted to
-                    // the screen on the splash background.
-                    ZStack {
-                        Color("SplashScreenBackground")
-                        Image("SplashScreenLegacy")
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .overlay { if seasonalHat { StillChristmasHat(nameOnly: true) } }
-                    }
-                }
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -696,6 +665,18 @@ struct SeasonalHomeSnow: View {
                     }
                 }
             }
+        }
+    }
+}
+
+struct EmberWordmark: View {
+    let height: CGFloat
+    var body: some View {
+        HStack(spacing: height * 0.16) {
+            Image("Ember").resizable().frame(width: height, height: height)
+                .clipShape(RoundedRectangle(cornerRadius: height * 0.24))
+            Text("Emberdeck").font(.system(size: height * 0.63, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
         }
     }
 }

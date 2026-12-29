@@ -43,6 +43,7 @@ for xcframework in "${source_root}"/AetherLib*.xcframework; do
     if [ -d "$package_framework" ]; then
         target_binary="${package_framework}/${framework_name}"
         /usr/bin/lipo -thin "$arch" "$source_binary" -output "$target_binary"
+        /usr/bin/xattr -cr "$package_framework"
         /usr/bin/codesign --force --sign - --timestamp=none "$target_binary"
         /usr/bin/codesign --force --sign - --timestamp=none "$package_framework"
     fi
@@ -60,6 +61,7 @@ for xcframework in "${source_root}"/AetherLib*.xcframework; do
 
     target_binary="${app_framework}/${framework_name}"
     /usr/bin/lipo -thin "$arch" "$source_binary" -output "$target_binary"
+    /usr/bin/xattr -cr "$app_framework"
     /usr/bin/codesign --force --sign - --timestamp=none "$target_binary"
     /usr/bin/codesign --force --sign - --timestamp=none "$app_framework"
 done

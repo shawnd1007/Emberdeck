@@ -71,3 +71,7 @@ tvosApp/NuvioTV.xcworkspace/
 tvosApp/Configurations/Signing.local.xcconfig
 tvosApp/Configurations/Secrets.local.xcconfig
 /build_derived/
+
+/nuvio-engine/platform/apple/NuvioEngine.xcframework/
+*.mobileprovision
+*.p12

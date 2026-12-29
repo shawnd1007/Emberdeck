@@ -127,12 +127,7 @@ struct NuvioLoginView: View {
 
     private var brandPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Image("NuvioWordmark")
-                .resizable()
-                .scaledToFit()
-                .frame(height: 120)
-                .overlay { SeasonalWordmarkHat() }
-                .accessibilityLabel("Nuvio")
+            EmberWordmark(height: 84)
 
             AuthTagline(text: L10n.string("auth_qr_tagline", fallback: "Watch your library, anywhere"))
                 .frame(maxWidth: 880, alignment: .leading)

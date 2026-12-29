@@ -266,6 +266,11 @@ enum UsenetSettings {
     /// the same one. `UsenetConnectionPool` lets neighbouring servers with the same priority
     /// share the articles.
     static func servers(for spec: UsenetStreamSpec, store: UserDefaults = ProfileSettings.current) -> [UsenetServerConfig] {
+        if spec.nzbURL.scheme == "ember-nzb" {
+            guard let account = try? NewsAccount.read(ProfileSettings.activeProfileScope) else { return [] }
+            return [UsenetServerConfig(host: "news.newshosting.com", port: 563, useSSL: true,
+                                       username: account.user, password: account.password, maxConnections: 5)]
+        }
         let own = configuredServers(store: store)
         if prefersOwnServers(store: store), !own.isEmpty { return own }
         return merged(addon: spec.servers, own: own)

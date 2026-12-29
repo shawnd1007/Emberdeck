@@ -898,6 +898,16 @@ final class PlaybackSessionCoordinator: ObservableObject {
 
         let isDiskCacheEnabled = (ProfileSettings.current.object(forKey: SettingsKey.hybridDiskCacheEnabled) as? Bool) ?? false
 
+        if request.videoURL.host == LocalPlaybackLink.domain {
+            guard let url = LocalPlaybackLink.resolve(request.videoURL, profile: ProfileSettings.activeProfileScope) else {
+                lastLoadError = "Choose this source again to renew the link."
+                return
+            }
+            var resolved = request
+            resolved.videoURL = url
+            dispatchToEngine(resolved, on: backend, generation: generation)
+            return
+        }
         if Self.shouldUseHybridDiskCache(isEnabled: isDiskCacheEnabled, request: request) {
             let sessionToken = UUID().uuidString
             let previousToken = currentCacheSessionToken

@@ -103,6 +103,9 @@ internal fun AddonsSettingsPageContent(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        com.nuvio.app.features.streams.EmberSources.provider?.let { preset ->
+            NuvioPrimaryButton(text = "Quick Setup", enabled = true, onClick = { preset.openSetup() })
+        }
         SectionHeader(stringResource(Res.string.addons_section_overview))
         OverviewCard(overview = overview)
 

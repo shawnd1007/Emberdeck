@@ -434,7 +434,7 @@ private enum DetailsReturnDestination {
 }
 
 enum TVTab: Hashable, Identifiable, CaseIterable {
-    case profile, home, party, search, discover, library, downloads, calendar, settings, liveTV, surprise
+    case profile, home, party, search, discover, genres, services, addons, library, downloads, calendar, settings, liveTV, surprise
     case collection(CollectionHomeID)
 
     static var allCases: [Self] {
@@ -442,7 +442,7 @@ enum TVTab: Hashable, Identifiable, CaseIterable {
         if isWatchPartyEnabled { tabs.append(.party) }
         tabs.append(.search)
         if isDiscoverTabEnabled { tabs.append(.discover) }
-        tabs.append(.library)
+        tabs.append(contentsOf: [.genres, .services, .library, .addons])
         if isDownloadsShown { tabs.append(.downloads) }
         if ProfileSettings.current.bool(forKey: SettingsKey.nativeIPTVEnabled) { tabs.append(.liveTV) }
         if isCalendarEnabled { tabs.append(.calendar) }
@@ -478,6 +478,9 @@ enum TVTab: Hashable, Identifiable, CaseIterable {
         case .home: return "Home"
         case .search: return "Search"
         case .discover: return "Discover"
+        case .genres: return "Genres"
+        case .services: return "Streaming Services"
+        case .addons: return "Add-ons"
         case .library: return "Library"
         case .downloads: return "Downloads"
         case .calendar: return "Calendar"
@@ -494,6 +497,9 @@ enum TVTab: Hashable, Identifiable, CaseIterable {
         case .home: return L10n.string("nav_home", fallback: "Home")
         case .search: return L10n.string("nav_search", fallback: "Search")
         case .discover: return L10n.string("nav_discover", fallback: "Discover")
+        case .genres: return "Genres"
+        case .services: return "Streaming Services"
+        case .addons: return "Add-ons"
         case .library: return L10n.string("nav_library", fallback: "Library")
         case .downloads: return L10n.string("nav_downloads", fallback: "Downloads")
         case .calendar: return L10n.string("nav_calendar", fallback: "Calendar")
@@ -510,6 +516,9 @@ enum TVTab: Hashable, Identifiable, CaseIterable {
         case .home: return "house"
         case .search: return "magnifyingglass"
         case .discover: return "safari"
+        case .genres: return "theatermasks"
+        case .services: return "square.grid.2x2"
+        case .addons: return "puzzlepiece.extension"
         case .library: return "rectangle.stack"
         case .downloads: return "arrow.down.circle"
         case .calendar: return "calendar"
@@ -897,7 +906,18 @@ struct ContentView: View {
     private static let profileGateMinimumDuration: TimeInterval = 1.2
     /// Watchdog for maximum profile loading time (capped at 3.0 seconds).
     private static let profileGateTimeout: TimeInterval = 3.0
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var selectedTab: TVTab = {
+        switch ProcessInfo.processInfo.environment["EMBERDECK_TAB"] {
+        case "genres": return .genres
+        case "services": return .services
+        case "addons": return .addons
+        default: return .home
+        }
+    }()
+    #else
     @State private var selectedTab: TVTab = .home
+    #endif
     /// Folders opened from Home (or drilled into) are pushed as transient
     /// sidebar tabs under Home instead of a full-screen overlay. The stack
     /// grows one entry per nested folder; Back pops the top.
@@ -999,41 +1019,8 @@ struct ContentView: View {
 
             switch activeScreen {
             case .login:
-                // `.login` is also the value this state starts at, before
-                // `onAppear` has read the restored session — so it must not put
-                // the login screen on screen yet. `LoginView` auto-continues the
-                // moment it appears for an already-authenticated user, and that
-                // continuation is the *post-login* path: it re-ran the account
-                // bootstrap and raised the "Syncing your account" gate on every
-                // single relaunch, not just on a real sign-in.
-                if resolvedInitialScreen {
-                    let onLoginContinue: () -> Void = {
-                        // Successful authentication owns the initial account pull.
-                        // Profile selection remains a later, deliberate switch and
-                        // is no longer needed to kick-start a missed bootstrap.
-                        if authManager.isAuthenticated {
-                            syncManager.beginPostLoginSync()
-                        }
-                        withAnimation(.easeInOut(duration: 0.28)) {
-                            awaitingPostLoginSync = syncManager.isPullingAccountProfiles
-                            activeScreen = .profileSelection
-                        }
-                    }
-
-                    Group {
-                        if nuvioBranding {
-                            NuvioLoginView(auth: authManager, onContinue: onLoginContinue)
-                        } else {
-                            LoginView(auth: authManager, onContinue: onLoginContinue)
-                        }
-                    }
-                    .transition(.opacity)
-                } else {
-                    // One frame at most: `onAppear` resolves the real screen
-                    // immediately, and the root background is already drawn
-                    // behind this.
-                    Color.clear
-                }
+                // Transient launch state only. Emberdeck uses local profiles.
+                Color.clear
 
             case .profileSelection:
                 if awaitingPostLoginSync && syncManager.isPullingAccountProfiles {
@@ -1246,16 +1233,6 @@ struct ContentView: View {
         }) {
             AppNoticeDetailsSheet(notice: $0)
         }
-        .modifier(OpeningSharingQuestion(
-            isPlaying: activeScreen.isPlayer,
-            isReadyForUpdatePrompt: resolvedInitialScreen
-                && activeScreen == .main
-                && !isPreparingProfile
-                && !isOverlayPresented
-                && partyLaunchTask == nil
-                && selectedTab == .home
-                && visibleAppNotice == nil
-        ))
         .onChange(of: watchPartyOwner.presentation?.id) { old, new in
             if old == nil, let new, activeScreen.isPlayer, playbackPartyID == nil {
                 // InSight adopted the already-playing PlayerViewModel. Keep its view identity stable.
@@ -1288,8 +1265,6 @@ struct ContentView: View {
             watchPartyOwner.resumeAfterForeground()
         }
         .onAppear {
-            Task { await releaseUpdateService.checkIfNeeded() }
-            Task { await announcementService.checkIfNeeded() }
             startAIOStreamsAndPlugins()
             if WatchPartyConfiguration.isEnabled {
                 watchPartyOwner.attach(authManager: authManager, profiles: profileViewModel)
@@ -1360,8 +1335,6 @@ struct ContentView: View {
                     }
                     pluginsBecameActive()
                 }
-                Task { await releaseUpdateService.checkIfNeeded() }
-                Task { await announcementService.checkIfNeeded() }
                 syncManager.refreshAccountIfIdle()
                 presentProfileSelectionAfterBackgroundIfNeeded()
                 watchPartyOwner.resumeAfterForeground()
@@ -1390,9 +1363,6 @@ struct ContentView: View {
     private func resolveInitialScreenIfNeeded() {
         guard !resolvedInitialScreen else { return }
         resolvedInitialScreen = true
-        // Skip the login gate if a session was restored or the user has
-        // previously chosen to continue without an account.
-        guard !authManager.shouldShowLoginGate else { return }
         // Auto-select-last-profile (Settings → Profile) skips the
         // who's-watching stop on launch; navigation is otherwise
         // driven only by an explicit pick via `profileChosen`.
@@ -2022,7 +1992,7 @@ struct ContentView: View {
         resolvingContinueWatchingItem = nil
     }
 
-    /// Handles Top Shelf, `nuvio://` / `nuvio-tv://` title open, and
+    /// Handles Top Shelf, `emberdeck://` / `emberdeck-tv://` title open, and
     /// `stremio://` add-on install deep links. Deferred while login/profile gate
     /// is up so Top Shelf cold-launch still works.
     private func handleDeepLink(_ url: URL) {
@@ -2034,9 +2004,9 @@ struct ContentView: View {
             return
         }
 
-        // nuvio://meta?type=&id=  |  nuvio-tv://details?…  |  nuvio-tv://continue-watching?…
-        // Also accepts com.nuvio.app.tv and path-style /meta/… /details/…
-        guard ["nuvio", "nuvio-tv", "com.nuvio.app.tv"].contains(scheme) else { return }
+        // emberdeck://meta?type=&id=  |  emberdeck-tv://details?…  |  emberdeck-tv://continue-watching?…
+        // Also accepts com.shawndelegal.emberdeck.tv and path-style /meta/… /details/…
+        guard ["emberdeck", "emberdeck-tv", "com.shawndelegal.emberdeck.tv"].contains(scheme) else { return }
 
         // Infuse returns here after its player closes. Keep this before the
         // generic id guard: callback URLs intentionally carry only a session
@@ -3412,8 +3382,8 @@ struct ContentView: View {
                 collectionContext: provenance,
                 startPosition: resumeFrom
             )
-            successCallback = URL(string: "nuvio-tv://external-playback/\(id)")
-            errorCallback = URL(string: "nuvio-tv://external-playback/error/\(id)")
+            successCallback = URL(string: "emberdeck-tv://external-playback/\(id)")
+            errorCallback = URL(string: "emberdeck-tv://external-playback/error/\(id)")
         } else {
             externalSession = nil
             successCallback = nil
@@ -4419,33 +4389,8 @@ struct ContentView: View {
                 }
                 return profileViewModel.verifyProfilePin(id: profileId, pin: pin)
             },
-            onSignIn: {
-                authManager.requireLogin()
-                homeStore.reset()
-                withAnimation(.easeInOut(duration: 0.28)) {
-                    selectedTab = .home
-                    profileViewModel.activeProfile = nil
-                    activeScreen = .login
-                }
-            },
-            onSignOut: {
-                // Order matters: signOut() flips auth state first so the sync
-                // manager stops pushing before the local wipe below fires
-                // store-changed notifications.
-                authManager.signOut()
-                profileViewModel.resetForSignedOut()
-                homeStore.reset()
-                libraryViewModel.loadLibrary()
-                searchViewModel.clear()
-                searchViewModel.clearRecent()
-                netflixSearchViewModel.clear()
-                netflixSearchViewModel.clearRecent()
-                withAnimation(.easeInOut(duration: 0.28)) {
-                    selectedTab = .home
-                    profileViewModel.activeProfile = nil
-                    activeScreen = .login
-                }
-            },
+            onSignIn: {},
+            onSignOut: {},
             onNavigateToDetails: { contentId, contentType in
                 // Home defers its focus-restoration render until Details closes,
                 // so every tab can now use the same presentation transaction.
@@ -6931,7 +6876,6 @@ private struct TVMainTabView: View {
     @State private var genreCollectionDestinations: [CollectionHomeDestination] = []
     @StateObject private var collectionSidebarArtwork = CollectionSidebarArtwork()
     @StateObject private var profileTabAvatar = ProfileTabAvatarRenderer()
-    @State private var showingReauthSheet = false
     @State private var liveTVLoadedCache = IPTVLiveView.LoadedCache()
     @State private var lastNonHomeTab: TVTab?
     @Environment(\.isEnabled) private var tabViewIsEnabled
@@ -6975,7 +6919,7 @@ private struct TVMainTabView: View {
     /// display-name logic.
     private var profileTabTitle: String {
         guard let displayedProfile else {
-            return L10n.string("tvos_settings_nuvio_guest", fallback: "Nuvio Guest")
+            return "My Profile"
         }
         return ProfileDisplayName.resolve(profile: displayedProfile, settingsName: settingsProfileName)
     }
@@ -7084,6 +7028,23 @@ private struct TVMainTabView: View {
         }
     }
 
+    private func emberSection(_ tab: TVTab) -> some View {
+        NavigationStack {
+            if tab == .addons {
+                ScrollView {
+                    EmberAddons()
+                        .padding(64)
+                }
+            } else {
+                EmberDirectory(kind: tab == .genres ? .genres : .services,
+                               profile: ProfileSettings.activeProfileScope) { item in
+                    onNavigateToDetails(item.id, item.type)
+                }
+            }
+        }
+        .id(tab)
+    }
+
     private var discoverTabContent: some View {
         DiscoverTabView(
             onContentClick: onNavigateToDetails,
@@ -7163,7 +7124,7 @@ private struct TVMainTabView: View {
                 onLongPressCard: onLongPressCard,
                 onLongPressContinueWatching: onLongPressContinueWatching,
                 onRequestAccountRefresh: onRequestAccountRefresh,
-                onRequestReauth: { showingReauthSheet = true },
+                onRequestReauth: {},
                 onOpenCalendarEntry: onOpenCalendarEntry,
                 onOpenLiveTVHomeChannel: { channelID in
                     openLiveTVChannelFromHome(channelID)
@@ -7315,14 +7276,6 @@ private struct TVMainTabView: View {
             onChangeProfileBackground: onChangeProfileBackground,
             onChangeProfilePin: onChangeProfilePin,
             onVerifyProfilePin: onVerifyProfilePin,
-            onSignIn: {
-                if sessionNeedsReauthentication {
-                    showingReauthSheet = true
-                } else {
-                    onSignIn()
-                }
-            },
-            onSignOut: onSignOut,
             onSwitchProfile: {
                 syncManager.flushPendingPushes()
                 onSwitchProfile()
@@ -7479,10 +7432,19 @@ private struct TVMainTabView: View {
                     .tabItem { Label(TVTab.discover.title, systemImage: TVTab.discover.symbol) }
                     .tag(TVTab.discover)
             }
+            emberSection(.genres)
+                .tabItem { Label(TVTab.genres.title, systemImage: TVTab.genres.symbol) }
+                .tag(TVTab.genres)
+            emberSection(.services)
+                .tabItem { Label(TVTab.services.title, systemImage: TVTab.services.symbol) }
+                .tag(TVTab.services)
             libraryTabContent
                 .environment(\.tvTopBarScrollEnabled, useTopNavigation && selectedTab == .library)
                 .tabItem { Label(TVTab.library.title, systemImage: TVTab.library.symbol) }
                 .tag(TVTab.library)
+            emberSection(.addons)
+                .tabItem { Label(TVTab.addons.title, systemImage: TVTab.addons.symbol) }
+                .tag(TVTab.addons)
             if showDownloadsTab {
                 downloadsTabContent
                     .tabItem { Label(TVTab.downloads.title, systemImage: TVTab.downloads.symbol) }
@@ -7579,8 +7541,17 @@ private struct TVMainTabView: View {
                 discoverTabContent
             }
         }
+        Tab(TVTab.genres.title, systemImage: TVTab.genres.symbol, value: TVTab.genres) {
+            emberSection(.genres)
+        }
+        Tab(TVTab.services.title, systemImage: TVTab.services.symbol, value: TVTab.services) {
+            emberSection(.services)
+        }
         Tab(TVTab.library.title, systemImage: TVTab.library.symbol, value: TVTab.library) {
             libraryTabContent
+        }
+        Tab(TVTab.addons.title, systemImage: TVTab.addons.symbol, value: TVTab.addons) {
+            emberSection(.addons)
         }
         if showDownloadsTab {
             Tab(TVTab.downloads.title, systemImage: TVTab.downloads.symbol, value: TVTab.downloads) {
@@ -7671,7 +7642,7 @@ private struct TVMainTabView: View {
         if WatchPartyConfiguration.isEnabled && showWatchPartyTab { tabs.append(.party) }
         tabs.append(.search)
         if showDiscoverTab { tabs.append(.discover) }
-        tabs.append(.library)
+        tabs.append(contentsOf: [.genres, .services, .library, .addons])
         if showDownloadsTab { tabs.append(.downloads) }
         if nativeIPTVEnabled { tabs.append(.liveTV) }
         if showCalendarTab { tabs.append(.calendar) }
@@ -7759,6 +7730,7 @@ private struct TVMainTabView: View {
         case .party: partyTabContent
         case .search: searchTab
         case .discover: discoverTabContent
+        case .genres, .services, .addons: emberSection(selectedTab)
         case .library: libraryTabContent
         case .downloads: downloadsTabContent
         case .liveTV: liveTVTabContent
@@ -7823,11 +7795,6 @@ private struct TVMainTabView: View {
         )
         .background(NativeTopBarClock(enabled: useTopNavigation))
         .background(Color.nuvioBackground(amoled: amoled, body: bodyColor).ignoresSafeArea())
-        .sheet(isPresented: $showingReauthSheet) {
-            ReauthSheet(auth: authManager) {
-                syncManager.beginPostLoginSync()
-            }
-        }
         .onAppear {
 #if NUVIO_SIDEBAR_WATCHDOG
             let operation = TVHomeDebugTrace.beginHomeOperation("home.tabShell.appear")
@@ -7838,14 +7805,6 @@ private struct TVMainTabView: View {
             refreshCollectionDestinations()
             AvatarCatalogStore.shared.loadIfNeeded()
             profileTabAvatar.refresh(avatarId: displayedProfile?.avatarId)
-            if sessionNeedsReauthentication {
-                showingReauthSheet = true
-            }
-        }
-        .onChange(of: sessionNeedsReauthentication) { _, needsReauth in
-            if needsReauth {
-                showingReauthSheet = true
-            }
         }
         .onChange(of: activeProfile?.id) { _, newProfileID in
             if observedTabSettings?.profileID != newProfileID { observedTabSettings = nil }

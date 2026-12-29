@@ -737,6 +737,15 @@ final class UsenetEngineManager: ObservableObject {
     /// The NZB from the disk cache, else from the indexer (then cached). An NZB the indexer
     /// refused with HTTP 429 isn't asked for again until its Retry-After (`UsenetNZBCache`).
     nonisolated static func loadNZB(_ url: URL) async throws -> UsenetNZB {
+        if url.scheme == "ember-nzb" {
+            let release = url.lastPathComponent
+            guard release.range(of: #"^[A-Za-z0-9_-]{1,128}$"#, options: .regularExpression) != nil,
+                  let account = try NewsAccount.read(ProfileSettings.activeProfileScope) else {
+                throw UsenetError.noServers
+            }
+            let data = try await account.responseData(["t": "get", "id": release])
+            return try UsenetNZB.parse(data)
+        }
         if let data = UsenetNZBCache.cached(url) {
             if let nzb = try? parseTimed(data, from: "cache") { return nzb }
             UsenetNZBCache.remove(url)

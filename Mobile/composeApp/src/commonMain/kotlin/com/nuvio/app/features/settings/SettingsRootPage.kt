@@ -3,7 +3,6 @@ package com.nuvio.app.features.settings
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.runtime.Composable
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -16,35 +15,20 @@ internal fun LazyListScope.settingsRootContent(
     onWatchPartyClick: (() -> Unit)? = null,
     category: SettingsCategory? = null,
 ) {
-    SettingsCategory.entries.filter { category == null || it == category }.forEach { group ->
+    SettingsCategory.entries.filter {
+        (category == null || it == category) && (it != SettingsCategory.You || onSwitchProfileClick != null)
+    }.forEach { group ->
         item(key = group.name) {
             SettingsGroup(isTablet = isTablet) {
                 when (group) {
                     SettingsCategory.You -> {
-                        SettingsPageRow(
-                            page = SettingsPage.Account,
-                            description = Res.string.compose_settings_root_account_description,
-                            isTablet = isTablet,
-                            onPageClick = onPageClick,
-                        )
                         if (onSwitchProfileClick != null) {
-                            SettingsGroupDivider(isTablet = isTablet)
                             SettingsNavigationRow(
                                 title = stringResource(Res.string.compose_settings_root_switch_profile_title),
                                 description = stringResource(Res.string.compose_settings_root_switch_profile_description),
                                 icon = Icons.Default.People,
                                 isTablet = isTablet,
                                 onClick = onSwitchProfileClick,
-                            )
-                        }
-                        if (onWatchPartyClick != null) {
-                            SettingsGroupDivider(isTablet = isTablet)
-                            SettingsNavigationRow(
-                                title = stringResource(Res.string.party_title),
-                                description = stringResource(Res.string.party_settings_description),
-                                icon = Icons.Rounded.Groups,
-                                isTablet = isTablet,
-                                onClick = onWatchPartyClick,
                             )
                         }
                     }

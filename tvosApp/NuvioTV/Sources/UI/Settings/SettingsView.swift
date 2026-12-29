@@ -5156,30 +5156,7 @@ private struct AccountSettingsView: View {
             }
             .settingsPlaces([SettingsPlace(.acc, "Profiles"), SettingsPlace(.adv, "STARTUP")])
 
-            SettingsGroup(
-                title: L10n.string("settings_account", fallback: "Account"),
-                subtitle: L10n.string(
-                    "settings_account_section_subtitle",
-                    fallback: "Account and sync status"
-                )
-            ) {
-                // A session the server will no longer renew still reads as
-                // authenticated locally, so "Signed In" would be the one thing
-                // on screen contradicting an account that syncs nothing.
-                SettingsInfoRow(
-                    title: L10n.string("tvos_account_status", fallback: "Status"),
-                    value: accountStatusText
-                )
-                .settingsLeaf(.acc, section: "Account")
-
-                if let accountEmail, !accountEmail.isEmpty {
-                    SettingsInfoRow(
-                        title: L10n.string("tvos_account_email", fallback: "Email"),
-                        value: accountEmail
-                    )
-                    .settingsLeaf(.acc, section: "Account")
-                }
-
+            SettingsGroup(title: "On this Apple TV", subtitle: "Library and watch history use your local profile.") {
                 SettingsActionRow(
                     title: String(
                         format: L10n.string("recap_settings_title", fallback: "%d Watch Recap"),
@@ -5195,106 +5172,6 @@ private struct AccountSettingsView: View {
                     showingRecap = true
                 }
 
-                SettingsToggleRow(
-                    title: L10n.string(
-                        "tvos_account_sync_watched",
-                        fallback: "Sync Watched State"
-                    ),
-                    subtitle: L10n.string(
-                        "tvos_account_sync_watched_subtitle",
-                        fallback: "Keep watched history, resume points, and library state eligible for sync"
-                    ),
-                    isOn: $syncWatchState,
-                    accentColor: accentColor
-                )
-                .settingsLeaf(.acc, section: "Account")
-
-                SettingsToggleRow(
-                    title: L10n.string(
-                        "tvos_account_icloud_sync",
-                        fallback: "iCloud Settings Sync"
-                    ),
-                    subtitle: L10n.string(
-                        "tvos_account_icloud_sync_subtitle",
-                        fallback: "Sync themes, layout, and player preferences across Apple TVs on this iCloud account"
-                    ),
-                    isOn: $iCloudSyncEnabled,
-                    accentColor: accentColor
-                )
-                .settingsLeaf(.acc, section: "Account")
-
-                if iCloudSyncEnabled {
-                    SettingsActionRow(
-                        title: L10n.string("tvos_settings_icloud_sync_now", fallback: "Sync Now"),
-                        subtitle: L10n.string(
-                            "tvos_settings_icloud_sync_now_subtitle",
-                            fallback: "Push and pull the latest settings to and from iCloud"
-                        ),
-                        value: L10n.string("action_sync", fallback: "Sync"),
-                        accentColor: accentColor,
-                        action: {
-                            ICloudSettingsSyncManager.shared.syncNow()
-                        }
-                    )
-                    .settingsLeaf(.acc, section: "Account")
-
-                    if let lastSync = iCloudSyncManager.lastSyncDate {
-                        SettingsInfoRow(
-                            title: L10n.string("tvos_settings_icloud_last_sync", fallback: "Last iCloud Sync"),
-                            value: DateFormatter.localizedString(from: lastSync, dateStyle: .short, timeStyle: .medium)
-                        )
-                        .settingsLeaf(.acc, section: "Account")
-                    }
-                }
-
-                if isAuthenticated {
-                    if sessionNeedsReauthentication {
-                        SettingsActionRow(
-                            title: L10n.string("reauth_action_title", fallback: "Reconnect Account"),
-                            subtitle: L10n.string(
-                                "reauth_action_subtitle",
-                                fallback: "Your session expired. Scan QR or sign in to resume sync"
-                            ),
-                            value: L10n.string("tvos_account_sign_in", fallback: "Sign In"),
-                            accentColor: Color(red: 1.0, green: 0.72, blue: 0.2)
-                        ) {
-                            onSignIn?()
-                        }
-                        .opacity(onSignIn != nil ? 1 : 0.46)
-                        .disabled(onSignIn == nil)
-                        .settingsLeaf(.acc, section: "Account")
-                    }
-
-                    SettingsActionRow(
-                        title: L10n.string("tvos_account_sign_out", fallback: "Sign Out"),
-                        subtitle: L10n.string(
-                            "tvos_account_sign_out_subtitle",
-                            fallback: "Remove this Nuvio account from this Apple TV"
-                        ),
-                        value: L10n.string("action_disconnect", fallback: "Disconnect"),
-                        accentColor: Color(red: 1.0, green: 0.43, blue: 0.43)
-                    ) {
-                        confirmingSignOut = true
-                    }
-                    .opacity(onSignOut != nil ? 1 : 0.46)
-                    .disabled(onSignOut == nil)
-                    .settingsLeaf(.acc, section: "Account")
-                } else {
-                    SettingsActionRow(
-                        title: L10n.string("tvos_account_sign_in", fallback: "Sign In"),
-                        subtitle: L10n.string(
-                            "tvos_account_sign_in_subtitle",
-                            fallback: "Connect a Nuvio account to sync profiles, add-ons, and progress"
-                        ),
-                        value: L10n.string("action_connect", fallback: "Connect"),
-                        accentColor: accentColor
-                    ) {
-                        onSignIn?()
-                    }
-                    .opacity(onSignIn != nil ? 1 : 0.46)
-                    .disabled(onSignIn == nil)
-                    .settingsLeaf(.acc, section: "Account")
-                }
             }
             .settingsPlaces([SettingsPlace(.acc, "Account")])
 
@@ -5326,22 +5203,6 @@ private struct AccountSettingsView: View {
         }
         .onAppear { refreshEditableName() }
         .onChange(of: activeProfile) { _, _ in refreshEditableName() }
-        // Signing out removes the account and its local data from this Apple
-        // TV, so it is confirmed first, as on Android.
-        .alert(
-            L10n.string("account_sign_out_confirm_title", fallback: "Sign out?"),
-            isPresented: $confirmingSignOut
-        ) {
-            Button(L10n.string("action_cancel", fallback: "Cancel"), role: .cancel) {}
-            Button(L10n.string("tvos_account_sign_out", fallback: "Sign Out"), role: .destructive) {
-                onSignOut?()
-            }
-        } message: {
-            Text(L10n.string(
-                "account_sign_out_confirm_subtitle",
-                fallback: "You will need to sign in again to sync library, watch progress, addons, and plugins on this device."
-            ))
-        }
         .sheet(isPresented: $showingAvatarPicker) {
             if let profile = activeProfile {
                 ProfileAvatarPickerSheet(
@@ -5401,7 +5262,7 @@ private struct AccountSettingsView: View {
     }
 
     private var displayProfileName: String {
-        if !isAuthenticated, activeProfile == nil { return L10n.string("tvos_settings_nuvio_guest", fallback: "Nuvio Guest") }
+        if !isAuthenticated, activeProfile == nil { return "My Profile" }
         return ProfileDisplayName.resolve(profile: activeProfile, settingsName: profileName)
     }
 
@@ -24145,7 +24006,12 @@ private struct TrackingAddonsSettingsGroup: View {
     }
 }
 
+struct EmberAddons: View {
+    var body: some View { AddonsSettingsSection(accentColor: .ember) }
+}
+
 private struct AddonsSettingsSection: View {
+    @State private var quickSetup = false
     let accentColor: Color
     var onSyncedAddonsChange: (([SyncedAddon]) -> Void)? = nil
 
@@ -24177,6 +24043,23 @@ private struct AddonsSettingsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             SettingsGroup(title: L10n.string("tvos_settings_add_ons", fallback: "Add-ons"), subtitle: L10n.string("tvos_settings_stremio_compatible_catalogs_streams_and__cd03738a", fallback: "Stremio-compatible catalogs, streams, and subtitles")) {
+                if !isReadOnly {
+                    SettingsActionRow(
+                        title: "Quick Setup",
+                        subtitle: "Real-Debrid  ·  Newshosting + DrunkenSlug",
+                        value: "Connect",
+                        accentColor: .ember,
+                        action: { quickSetup = true }
+                    )
+                    .sheet(isPresented: $quickSetup) {
+                        NavigationStack {
+                            SetupView(profile: ProfileSettings.activeProfileScope) {
+                                LocalPlaybackLink.clear()
+                                StreamsRepository.shared.resetForProfileChange()
+                            }
+                        }
+                    }
+                }
                 SettingsActionRow(
                     title: L10n.string("tvos_settings_refresh_addons", fallback: "Refresh Add-ons"),
                     subtitle: L10n.string(

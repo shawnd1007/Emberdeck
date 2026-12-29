@@ -410,7 +410,7 @@ struct DownloadsOpening: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: DownloadManager.openScreen).receive(on: RunLoop.main)) { _ in
-                if let url = URL(string: "nuvio://downloads") { openURL(url) }
+                if let url = URL(string: "emberdeck://downloads") { openURL(url) }
             }
             .confirmationDialog(
                 L10n.format("downloads_ask_stop", fallback: "Stop downloading %@?", DownloadManager.name(manager.stoppable)),

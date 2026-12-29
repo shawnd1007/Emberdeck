@@ -100,15 +100,14 @@ object ProfileRepository {
 
         val stored = decodeStoredPayload()
         loadedCacheForUserId = userId
-        if (stored == null) {
+        if (stored == null || stored.userId != userId) {
             _state.value = ProfileState()
             activeProfileIndex = 1
-            return
-        }
-
-        if (stored.userId != userId) {
-            _state.value = ProfileState()
-            activeProfileIndex = 1
+            if (AuthRepository.state.value.isAnonymous) {
+                applyPayloadsLocally(listOf(ProfilePushPayload(
+                    profileIndex = 1, name = "My Profile", avatarColorHex = "#FF782F",
+                )))
+            }
             return
         }
 

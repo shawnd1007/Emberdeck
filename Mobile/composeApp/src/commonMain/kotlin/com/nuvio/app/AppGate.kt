@@ -37,7 +37,6 @@ import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.features.auth.AuthScreen
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.profiles.AvatarRepository
 import com.nuvio.app.features.profiles.NuvioProfile
@@ -306,13 +305,6 @@ internal fun AppGate(
         val hasCachedProfileAccess =
             cachedProfiles.isNotEmpty() &&
                 authState !is AuthState.Authenticated
-        val allowCachedProfileAccess =
-            hasCachedProfileAccess &&
-                (
-                    networkStatusUiState.condition != NetworkCondition.Online ||
-                        gateScreen != AppGateScreen.Auth.name
-                )
-
         when (authState) {
             is AuthState.Loading -> {
                 if (hasCachedProfileAccess) {
@@ -322,14 +314,7 @@ internal fun AppGate(
                 }
             }
             is AuthState.Unauthenticated -> {
-                if (allowCachedProfileAccess) {
-                    enterProfileGate(cachedProfiles, syncOnEnter = false)
-                } else {
-                    ProfileRepository.clearInMemory()
-                    profileSelectionLoading = false
-                    profileSelectionTransitionActive = false
-                    gateScreen = AppGateScreen.Auth.name
-                }
+                AuthRepository.signInAnonymously()
             }
             is AuthState.Authenticated -> {
                 val authenticatedState = authState as AuthState.Authenticated
@@ -438,14 +423,7 @@ internal fun AppGate(
                         NuvioLoadingIndicator()
                     }
                 }
-                AppGateScreen.Auth.name -> {
-                    AuthScreen(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.nuvio.colors.background)
-                            .padding(LocalVerticalBarPadding.current),
-                    )
-                }
+                AppGateScreen.Auth.name -> NuvioLoadingIndicator()
                 AppGateScreen.ProfileSelection.name -> {
                     Box(
                         modifier = Modifier

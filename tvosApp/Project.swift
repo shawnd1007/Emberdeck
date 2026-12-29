@@ -48,7 +48,7 @@ let signingXCConfig: Path = .relativeToManifest("Configurations/Signing.xcconfig
 
 // MARK: - Shared values
 
-let bundleID = "com.pyksel.nuviotvos"
+let bundleID = "com.shawndelegal.emberdeck.tv"
 let marketingVersion = "3.6.1"
 let projectVersion = "92"
 // LibTrueHD 3.0.0 requires tvOS 18; APAC rendering itself is gated to tvOS 26+.
@@ -140,6 +140,7 @@ let appTarget: Target = .target(
     // is a duplicate-entry-point error. The pbxproj excluded it the same way.
     sources: [
         "NuvioTV/Sources/**/*.swift",
+        "../Shared/**/*.swift",
         // node-yencode's yEnc decoder (NEON), for UsenetYEnc: NuvioTV/YEnc/README.md.
         .glob("NuvioTV/YEnc/*.cc", compilerFlags: "-Wno-unused-function"),
         // CS3Bridge: CloudStream plugins in a Java VM (Core/CS3), its engine and browser host.

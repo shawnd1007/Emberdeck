@@ -2,8 +2,8 @@ import Foundation
 
 /// Global feature configuration for Watch Party capabilities.
 enum WatchPartyConfiguration {
-    /// Enables Watch Party capabilities across tvOS tabs, details, and player.
-    static let isEnabled = true
+    // The upstream Watch Party service requires a Nuvio account.
+    static let isEnabled = false
 }
 
 // Sync semantics adapted from NuvioMedia/NuvioTV (GPL-3.0),

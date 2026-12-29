@@ -43,7 +43,7 @@ internal fun AppBrandWordmark(
     }
     Image(
         painter = painter,
-        contentDescription = contentDescription,
+        contentDescription = "Emberdeck",
         modifier = modifier,
         contentScale = ContentScale.Fit,
     )
@@ -60,11 +60,7 @@ internal fun PreloadAppBrandWordmark() {
 
 @Composable
 private fun rememberAppBrandWordmarkResource(icon: AppIconOption?): DrawableResource {
-    val state by remember {
-        AppIconRepository.ensureLoaded()
-        AppIconRepository.state
-    }.collectAsStateWithLifecycle()
-    return icon?.wordmarkResource ?: MaterialTheme.appTheme.wordmarkResource(state.selected)
+    return AppIconOption.ORIGINAL.wordmarkResource
 }
 
 private object AppBrandWordmarkCache {

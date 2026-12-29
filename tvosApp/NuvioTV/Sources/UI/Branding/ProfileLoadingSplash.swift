@@ -43,13 +43,7 @@ struct ProfileLoadingSplash: View {
             }
 
             VStack(spacing: 32 * Self.dp) {
-                Image("NuvioWordmark")
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(height: 48 * Self.dp)
-                    .overlay { SeasonalWordmarkHat() }
-                    .accessibilityLabel(Text("Nuvio"))
+                EmberWordmark(height: 72)
                 NuvioLoadingIndicator(color: SettingsAccent.color(for: theme))
                     .frame(width: 48 * Self.dp, height: 48 * Self.dp)
             }

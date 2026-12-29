@@ -46,10 +46,8 @@ enum AuthConfig {
         return officialTvLoginWebBaseURL
     }
 
-    static var isConfigured: Bool {
-        !apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
+    // Local profiles only. Do not connect to the upstream account service.
+    static var isConfigured: Bool { false }
 
     static var normalizedAPIBaseURL: String {
         var url = apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)

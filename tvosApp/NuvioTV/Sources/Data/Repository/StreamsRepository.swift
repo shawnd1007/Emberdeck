@@ -815,9 +815,11 @@ final class StreamsRepository: ObservableObject {
         // an anime id no integration converts, when a plugin is on to ask.
         let pluginVideoId = await Self.pluginVideoId(for: videoId, hasPlugins: !PluginStreamDiscovery.targets(type: type).isEmpty)
         guard !Task.isCancelled else { return }
+        let emberProfile = ProfileSettings.activeProfileScope
+        let presets = ManagedSource.enabled(for: emberProfile)
         let pluginTargets = PluginStreamDiscovery.targets(type: type, videoID: pluginVideoId)
 
-        guard !enabledURLs.isEmpty || !pluginTargets.isEmpty || startingAIO else {
+        guard !presets.isEmpty || !enabledURLs.isEmpty || !pluginTargets.isEmpty || startingAIO else {
             let finalGroups = currentOwnedGroups() + trailingGroups
             state = StreamsDiscoveryState(
                 requestKey: requestKey,
@@ -881,7 +883,7 @@ final class StreamsRepository: ObservableObject {
             ownedGroups: resolvedLocalGroups,
             manifests: Array(manifestsByURL.values)
         )
-        guard !targets.isEmpty || !pluginTargets.isEmpty || startingAIO || hasExternalSubtitleCandidates else {
+        guard !presets.isEmpty || !targets.isEmpty || !pluginTargets.isEmpty || startingAIO || hasExternalSubtitleCandidates else {
             state = StreamsDiscoveryState(
                 requestKey: requestKey,
                 revision: state.revision &+ 1,
@@ -914,7 +916,8 @@ final class StreamsRepository: ObservableObject {
                 lastGroups = [waiting]
             }
         }
-        let initialGroups = currentOwnedGroups() + addonGroups + pluginTargets.map {
+        let managedGroups = presets.map { AddonStreamGroup(addonId: $0.alias, displayName: $0.rawValue) }
+        let initialGroups = currentOwnedGroups() + managedGroups + addonGroups + pluginTargets.map {
             AddonStreamGroup(addonId: $0.groupID, displayName: $0.displayName, streams: [], isLoading: true, error: nil)
         } + lastGroups + trailingGroups
         state = StreamsDiscoveryState(
@@ -927,6 +930,14 @@ final class StreamsRepository: ObservableObject {
         )
 
         await withTaskGroup(of: GroupUpdate.self) { group in
+            for preset in presets {
+                group.addTask {
+                    let streams = await preset.tvStreams(type: type, video: videoId, profile: emberProfile)
+                    let result = AddonStreamGroup(addonId: preset.alias, displayName: preset.rawValue,
+                                                  streams: streams, isLoading: false)
+                    return GroupUpdate(addonId: preset.alias, group: result)
+                }
+            }
             for target in targets {
                 group.addTask { [weak self] in
                     await Self.fetchAddonGroup(target: target, type: type, videoId: videoId) { [weak self] partial in

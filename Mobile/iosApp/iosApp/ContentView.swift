@@ -323,6 +323,7 @@ final class TabNavigationCoordinator: ObservableObject {
 enum NuvioAppTab: String, CaseIterable, Hashable {
     case home = "Home"
     case search = "Search"
+    case browse = "Browse"
     case library = "Library"
     case settings = "Settings"
 
@@ -334,6 +335,7 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
         switch kotlinName?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "home": return .home
         case "search": return .search
+        case "browse": return .browse
         case "library": return .library
         case "settings", "profile": return .settings
         default: return nil
@@ -344,6 +346,7 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
         switch self {
         case .home: return "NuvioTabHome"
         case .search: return "NuvioTabSearch"
+        case .browse: return "EmberBrowse"
         case .library: return "NuvioTabLibrary"
         case .settings: return "NuvioTabProfile"
         }
@@ -353,6 +356,7 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
         switch self {
         case .home: return "house.fill"
         case .search: return "magnifyingglass"
+        case .browse: return "square.grid.2x2.fill"
         case .library: return "rectangle.stack.fill"
         case .settings: return "person.crop.circle.fill"
         }
@@ -640,6 +644,7 @@ final class AppNavigationCoordinator: ObservableObject {
 
     let homeCoordinator = TabNavigationCoordinator()
     let searchCoordinator = TabNavigationCoordinator()
+    let browseCoordinator = TabNavigationCoordinator()
     let libraryCoordinator = TabNavigationCoordinator()
     let settingsCoordinator = TabNavigationCoordinator()
     let appGateController = AppGateController()
@@ -654,13 +659,14 @@ final class AppNavigationCoordinator: ObservableObject {
     }
 
     private var allCoordinators: [TabNavigationCoordinator] {
-        [homeCoordinator, searchCoordinator, libraryCoordinator, settingsCoordinator]
+        [homeCoordinator, searchCoordinator, browseCoordinator, libraryCoordinator, settingsCoordinator]
     }
 
     func coordinator(for tab: NuvioAppTab) -> TabNavigationCoordinator {
         switch tab {
         case .home: return homeCoordinator
         case .search: return searchCoordinator
+        case .browse: return browseCoordinator
         case .library: return libraryCoordinator
         case .settings: return settingsCoordinator
         }
@@ -957,7 +963,7 @@ private struct NativeToolbarReadabilityFade: View {
 }
 
 @available(iOS 16.0, *)
-private struct DetailDestinationView: View {
+struct DetailDestinationView: View {
     let wrapper: RouteWrapper
     @ObservedObject var coordinator: TabNavigationCoordinator
     @ObservedObject var appCoordinator: AppNavigationCoordinator
@@ -1337,6 +1343,10 @@ struct NativeNavContentView: View {
                     return
                 }
                 if newTab == appCoordinator.selectedTab {
+                    if newTab == .browse {
+                        appCoordinator.browseCoordinator.popToRoot()
+                        return
+                    }
                     NativeTabBridgeKt.nativeTabSelect(tabName: newTab.rawValue)
                     return
                 }
@@ -1350,13 +1360,19 @@ struct NativeNavContentView: View {
     private var legacyTabs: some View {
         TabView(selection: tabSelection) {
             ForEach(NuvioAppTab.allCases, id: \.self) { tab in
-                TabContentView(
-                    tab: tab,
-                    usesNativeTabBar: usesNativeTabBar,
-                    usesTabletFloatingTabBar: usesTabletFloatingTabBar,
-                    coordinator: appCoordinator.coordinator(for: tab),
-                    appCoordinator: appCoordinator
-                )
+                Group {
+                    if tab == .browse {
+                        EmberHub(coordinator: appCoordinator.browseCoordinator, appCoordinator: appCoordinator)
+                    } else {
+                        TabContentView(
+                            tab: tab,
+                            usesNativeTabBar: usesNativeTabBar,
+                            usesTabletFloatingTabBar: usesTabletFloatingTabBar,
+                            coordinator: appCoordinator.coordinator(for: tab),
+                            appCoordinator: appCoordinator
+                        )
+                    }
+                }
                 .tabItem {
                     Label {
                         Text(appCoordinator.title(for: tab))
@@ -1383,7 +1399,11 @@ struct NativeNavContentView: View {
     private var nativeTabs: some View {
         TabView(selection: tabSelection) {
             ForEach(NuvioAppTab.allCases, id: \.self) { tab in
-                if tab == .settings {
+                if tab == .browse {
+                    Tab("Browse", systemImage: "square.grid.2x2.fill", value: tab) {
+                        EmberHub(coordinator: appCoordinator.browseCoordinator, appCoordinator: appCoordinator)
+                    }
+                } else if tab == .settings {
                     Tab(value: tab) {
                         TabContentView(
                             tab: tab,
@@ -1479,6 +1499,7 @@ struct NativeNavContentView: View {
 }
 
 struct ContentView: View {
+    @State private var showingSetup = false
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var systemUI = SystemUI.shared
 
@@ -1494,6 +1515,15 @@ struct ContentView: View {
                     .accessibilityHidden(systemUI.pictureInPictureMessage != nil)
                     .allowsHitTesting(systemUI.pictureInPictureMessage == nil)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .quickSetupRequested)) { _ in
+            showingSetup = true
+        }
+        .sheet(isPresented: $showingSetup) {
+            NavigationStack {
+                SetupView(profile: EmberSources.shared.profile, onChange: PhoneSources.invalidate)
+                    .toolbar { Button("Done") { showingSetup = false } }
+            }.preferredColorScheme(.dark).tint(.ember)
         }
         .persistentSystemOverlays(systemUI.isPlayerImmersive ? .hidden : .automatic)
         .statusBarHidden(systemUI.isPlayerImmersive)

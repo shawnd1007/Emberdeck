@@ -72,7 +72,7 @@ final class VoiceInbox: ObservableObject {
     func receive(_ words: String) {
         Self.log.notice("heard \"\(words, privacy: .private)\"")
         var link = URLComponents()
-        link.scheme = "nuvio"
+        link.scheme = "emberdeck"
         link.host = "voice"
         link.queryItems = [URLQueryItem(name: "say", value: words)]
         self.link = link.url

@@ -787,7 +787,7 @@ public class ProfileViewModel: ObservableObject {
                 profiles = [
                     Profile(
                         id: "guest",
-                        name: "Nuvio Guest",
+                        name: "My Profile",
                         isPinProtected: false,
                         isAdmin: true,
                         avatarId: ""
@@ -805,7 +805,7 @@ public class ProfileViewModel: ObservableObject {
                 try manager.replaceProfiles([
                     Profile(
                         id: "guest",
-                        name: "Nuvio Guest",
+                        name: "My Profile",
                         isPinProtected: false,
                         isAdmin: true,
                         avatarId: ""
@@ -1160,7 +1160,7 @@ public class ProfileViewModel: ObservableObject {
         contextWillChange.send(())
         let guest = Profile(
             id: "guest",
-            name: "Nuvio Guest",
+            name: "My Profile",
             isPinProtected: false,
             isAdmin: true,
             avatarId: ""

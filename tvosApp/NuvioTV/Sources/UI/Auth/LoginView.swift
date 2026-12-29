@@ -97,11 +97,7 @@ struct LoginView: View {
 
     private var leftPane: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Image("BrandWordmark")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 300)
-                .overlay { SeasonalWordmarkHat(hat: .brand) }
+            EmberWordmark(height: 57)
 
             Text(auth.isAuthenticated
                  ? L10n.string("auth_signed_in", fallback: "You're signed in")

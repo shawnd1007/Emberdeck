@@ -299,6 +299,9 @@ final class MPVPlayerViewController: UIViewController {
     private var pendingSubtitleUrl: String?
     private(set) var isFileLoaded = false
     private var pendingLoadRetryWorkItem: DispatchWorkItem?
+    private let newsBox = EmberNewsBox()
+    private var newsTask: Task<Void, Never>?
+    private var newsRequest: PendingLoadRequest?
     private var mpv: OpaquePointer?
     private var cachedNowPlayingMetadata: CachedNowPlayingMetadata?
     private lazy var nowPlayingController = PlayerNowPlayingController(owner: self)
@@ -565,6 +568,7 @@ final class MPVPlayerViewController: UIViewController {
         checkError(mpv_set_option_string(mpv, "hdr-compute-peak", "yes"))
 
         checkError(mpv_initialize(mpv))
+        if let mpv { EmberRegisterNews(UnsafeMutableRawPointer(mpv), newsBox) }
         applyAudioLanguagePreferences(preferredAudioLanguages)
 
         // Observe properties
@@ -685,7 +689,22 @@ final class MPVPlayerViewController: UIViewController {
         isFileLoaded = false
         applyAudioLanguagePreferences(preferredAudioLanguages)
         startupSubtitles = request.subtitles
-        command("loadfile", args: [request.urlString, "replace"])
+        resetNews()
+        var address = request.urlString
+        if address.hasPrefix(PhoneSources.prefix) {
+            guard let item = PhoneSources.ticket(for: address) else {
+                setPlaybackError("Select the source again to renew this link.")
+                isPlayerLoading = false
+                return
+            }
+            if let release = item.release {
+                newsRequest = request
+                openNews(release, profile: item.profile)
+                return
+            }
+            address = item.address
+        }
+        command("loadfile", args: [address, "replace"])
         if let audioUrl = request.audioUrl, !audioUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 self?.command("audio-add", args: [audioUrl, "select"], checkForErrors: false)
@@ -758,7 +777,40 @@ final class MPVPlayerViewController: UIViewController {
         command("seek", args: [String(format: "%.3f", seconds), seekMode])
     }
 
+    private func resetNews() {
+        newsTask?.cancel()
+        newsTask = nil
+        newsBox.current?.cancel()
+        newsBox.current = nil
+        newsRequest = nil
+    }
+
+    private func openNews(_ release: NewsRelease, profile: String) {
+        newsTask = Task { @MainActor [weak self] in
+            do {
+                guard let account = try NewsAccount.read(profile) else { throw NewsError.invalid }
+                let xml = try await account.request(["t": "get", "id": release.id])
+                try Task.checkCancellation()
+                let pool = NewsPool(account)
+                let stream = try await withTaskCancellationHandler {
+                    try await Task.detached(priority: .userInitiated) {
+                        try NewsStream(pool: pool, files: xml.files)
+                    }.value
+                } onCancel: { pool.cancel() }
+                guard !Task.isCancelled, profile == EmberSources.shared.profile,
+                      let self, self.mpv != nil else { stream.cancel(); return }
+                self.newsBox.current = stream
+                self.command("loadfile", args: ["lanternnews://video", "replace"])
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.isPlayerLoading = false
+                self?.setPlaybackError((error as? NewsError)?.rawValue ?? "Couldn’t open this Usenet source.")
+            }
+        }
+    }
+
     func retryPlayback() {
+        if let newsRequest { startLoad(newsRequest); return }
         guard mpv != nil else { return }
         if let path = getString("path") {
             clearPlaybackError()
@@ -1026,6 +1078,7 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     func destroyPlayer() {
+        resetNews()
         pictureInPictureController?.invalidate()
         pictureInPictureController = nil
         NotificationCenter.default.removeObserver(self)
@@ -1367,7 +1420,10 @@ final class MPVPlayerViewController: UIViewController {
                     if let msg = UnsafeMutablePointer<mpv_event_log_message>(OpaquePointer(eventPtr.pointee.data)) {
                         let prefix = String(cString: msg.pointee.prefix!)
                         let level = String(cString: msg.pointee.level!)
-                        let text = String(cString: msg.pointee.text!)
+                        // A media server error may echo a complete playback URL.
+                        let line = String(cString: msg.pointee.text!)
+                        let text = line.contains("://") || line.localizedCaseInsensitiveContains("realdebrid=")
+                            ? "Media URL omitted." : line
                         self.appendPlaybackLog(prefix: prefix, level: level, text: text)
                         print("[MPV][\(prefix)] \(level): \(text)", terminator: "")
                     }

@@ -30,7 +30,7 @@ actual object AddonStorage {
     actual fun loadInstalledAddonUrls(profileId: Int): List<String> =
         NSUserDefaults.standardUserDefaults
             .stringForKey("${addonUrlsKey}_$profileId")
-            .orEmpty()
+            .let { it ?: "https://v3-cinemeta.strem.io/manifest.json" }
             .lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
