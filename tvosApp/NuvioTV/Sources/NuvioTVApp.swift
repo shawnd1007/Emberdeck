@@ -3013,7 +3013,7 @@ struct ContentView: View {
 
         let profileId = profileViewModel.activeProfile?.id
         let profileStore = ProfileSettings.store(for: profileId)
-        let smartStreamSelection = profileStore.bool(forKey: SettingsKey.smartStreamSelection)
+        let smartStreamSelection = profileStore.object(forKey: SettingsKey.smartStreamSelection) as? Bool ?? true
         let reuseLastLink = profileStore.bool(forKey: SettingsKey.reuseLastLink)
 
         // Normal resume must let the viewer choose a source when Smart Playback
@@ -4891,7 +4891,7 @@ struct ContentView: View {
             season: resolvedEpisodeTarget?.season,
             episode: resolvedEpisodeTarget?.episode,
             forceRefresh: forceRefresh || !excludingURLs.isEmpty,
-            earlyMatch: earlyMatch
+            earlyMatch: StreamSortOption.configured(in: store) == .quality ? nil : earlyMatch
         )
         guard !streams.isEmpty else { return nil }
         let subtitleLanguages = matchSubtitles && !useTopResult && !preserveAddonOrder ? languages : []
@@ -4907,17 +4907,20 @@ struct ContentView: View {
             preferAV1Sources: preferAV1Sources
         )
         guard !ranked.isEmpty else { return nil }
-        // Failing over from a Usenet stream: Usenet again before anything else.
-        let candidates = UsenetEngineManager.includesUsenet(excludingURLs)
-            ? UsenetEngineManager.usenetFirst(ranked) : ranked
-
-        for candidate in candidates {
+        // Each grab may count against an indexer quota. Preserve quality order across providers.
+        var newsAttempts = excludingURLs.filter { UsenetEngineManager.includesUsenet([$0]) }.count
+        for candidate in ranked {
             // Direct URL already known-bad this session.
             if let urlString = candidate.directURL?.trimmingCharacters(in: .whitespacesAndNewlines),
                !urlString.isEmpty,
                excludingURLs.contains(urlString)
                 || UsenetEngineManager.isExcluded(sourceURL: urlString, excludedPlaybackURLs: excludingURLs) {
                 continue
+            }
+
+            if UsenetStreamSpec.isUsenetURL(candidate.directURL) {
+                guard newsAttempts < 2 else { continue }
+                newsAttempts += 1
             }
 
             if candidate.isDebridResolvable {

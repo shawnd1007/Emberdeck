@@ -1,5 +1,6 @@
 package com.nuvio.app.features.addons
 
+import com.nuvio.app.features.streams.EmberSources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +86,7 @@ internal fun AddonsSettingsPageContent(
 ) {
     LaunchedEffect(Unit) {
         AddonRepository.initialize()
+        AddonRepository.reconcileQuickSetup()
     }
 
     val uiState by AddonRepository.uiState.collectAsStateWithLifecycle()
@@ -103,11 +105,58 @@ internal fun AddonsSettingsPageContent(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        com.nuvio.app.features.streams.EmberSources.provider?.let { preset ->
+        EmberSources.provider?.let { preset ->
             NuvioPrimaryButton(text = "Quick Setup", enabled = true, onClick = { preset.openSetup() })
         }
         SectionHeader(stringResource(Res.string.addons_section_overview))
         OverviewCard(overview = overview)
+
+        SectionHeader(stringResource(Res.string.addons_section_installed))
+        if (uiState.addons.isEmpty()) {
+            EmptyStateCard(usePersonalMediaCopy = usePersonalMediaCopy)
+        } else {
+            val lastIndex = uiState.addons.lastIndex
+            uiState.addons.forEachIndexed { index, addon ->
+                val manifest = addon.manifest
+                val behaviorHints = manifest?.behaviorHints
+                val showConfigureAction = behaviorHints?.configurable == true || behaviorHints?.configurationRequired == true
+                val configureUrl = addon.manifestUrl.toConfigureUrl()
+                InstalledAddonCard(
+                    addon = addon,
+                    onMoveUpClick = if (index > 0) {
+                        { AddonRepository.moveAddon(index, index - 1) }
+                    } else {
+                        null
+                    },
+                    onMoveDownClick = if (index < lastIndex) {
+                        { AddonRepository.moveAddon(index, index + 1) }
+                    } else {
+                        null
+                    },
+                    onRefreshClick = {
+                        AddonRepository.refreshAddon(
+                            manifestUrl = addon.manifestUrl,
+                            forceRefresh = true,
+                        )
+                    },
+                    onEnabledChange = { enabled ->
+                        AddonRepository.setAddonEnabled(addon.manifestUrl, enabled)
+                    },
+                    onConfigureClick = if (EmberSources.isManaged(addon.manifestUrl)) {
+                        { EmberSources.provider?.openSetup() }
+                    } else if (showConfigureAction && !configureUrl.isNullOrBlank()) {
+                        {
+                            runCatching {
+                                uriHandler.openUri(configureUrl)
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onDeleteClick = { addonPendingDeletionUrl = addon.manifestUrl },
+                )
+            }
+        }
 
         SectionHeader(stringResource(Res.string.addons_section_add_addon))
         AddAddonCard(
@@ -142,58 +191,15 @@ internal fun AddonsSettingsPageContent(
                 }
             },
         )
-
-        SectionHeader(stringResource(Res.string.addons_section_installed))
-        if (uiState.addons.isEmpty()) {
-            EmptyStateCard(usePersonalMediaCopy = usePersonalMediaCopy)
-        } else {
-            val lastIndex = uiState.addons.lastIndex
-            uiState.addons.forEachIndexed { index, addon ->
-                val manifest = addon.manifest
-                val behaviorHints = manifest?.behaviorHints
-                val showConfigureAction = behaviorHints?.configurable == true || behaviorHints?.configurationRequired == true
-                val configureUrl = addon.manifestUrl.toConfigureUrl()
-                InstalledAddonCard(
-                    addon = addon,
-                    onMoveUpClick = if (index > 0) {
-                        { AddonRepository.moveAddon(index, index - 1) }
-                    } else {
-                        null
-                    },
-                    onMoveDownClick = if (index < lastIndex) {
-                        { AddonRepository.moveAddon(index, index + 1) }
-                    } else {
-                        null
-                    },
-                    onRefreshClick = {
-                        AddonRepository.refreshAddon(
-                            manifestUrl = addon.manifestUrl,
-                            forceRefresh = true,
-                        )
-                    },
-                    onEnabledChange = { enabled ->
-                        AddonRepository.setAddonEnabled(addon.manifestUrl, enabled)
-                    },
-                    onConfigureClick = if (showConfigureAction && !configureUrl.isNullOrBlank()) {
-                        {
-                            runCatching {
-                                uriHandler.openUri(configureUrl)
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    onDeleteClick = { addonPendingDeletionUrl = addon.manifestUrl },
-                )
-            }
-        }
     }
 
     val pendingDeletionUrl = addonPendingDeletionUrl
     if (pendingDeletionUrl != null) {
         NuvioStatusModal(
             title = stringResource(Res.string.addons_delete_confirm_title),
-            message = stringResource(Res.string.action_delete_confirm_message),
+            message = if (EmberSources.isManaged(pendingDeletionUrl)) {
+                "Remove this add-on from Quick Setup? Any credentials no longer in use will be removed from this profile."
+            } else stringResource(Res.string.action_delete_confirm_message),
             isVisible = true,
             destructive = true,
             confirmText = stringResource(Res.string.action_yes),

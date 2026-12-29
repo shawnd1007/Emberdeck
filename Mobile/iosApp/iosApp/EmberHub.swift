@@ -24,21 +24,9 @@ struct EmberHub: View {
                     } label: {
                         tile("Streaming Services", "tv.fill", [.orange, .red])
                     }
-                    NavigationLink {
-                        List {
-                            NavigationLink {
-                                SetupView(profile: profile) {
-                                    PhoneSources.invalidate()
-                                }
-                            } label: {
-                                Label("Quick Setup", systemImage: "bolt.fill")
-                            }
-                            Button {
-                                appCoordinator.push(AddonsSettingsRoute(title: "Add-ons"), from: coordinator, launchSingleTop: true)
-                            } label: {
-                                Label("Manage add-ons", systemImage: "slider.horizontal.3")
-                            }
-                        }.navigationTitle("Add-ons")
+                    Button {
+                        appCoordinator.push(AddonsSettingsRoute(title: "Add-ons"),
+                                            from: appCoordinator.settingsCoordinator, launchSingleTop: true)
                     } label: {
                         tile("Add-ons", "puzzlepiece.extension.fill", [.teal, .blue])
                     }
@@ -135,9 +123,27 @@ final class PhoneSources: NSObject, EmberSourceProvider {
               item.profile == EmberSources.shared.profile else { return nil }
         return item
     }
-    static func invalidate() {
+    @MainActor static func invalidate(installCatalog: Bool) async -> Bool {
         cache.removeAllObjects()
+        PlaybackTokens.clear()
+        AddonRepository.shared.reconcileQuickSetup(installCatalog: installCatalog)
         StreamsRepository.shared.invalidatePresetResults()
+        guard installCatalog else { return false }
+        return await installMetadata(explicit: true)
+    }
+
+    @MainActor static func installMetadata(explicit: Bool) async -> Bool {
+        let profile = EmberSources.shared.profile
+        let repository = AddonRepository.shared
+        guard !ManagedSource.enabled(for: profile).isEmpty else { return false }
+        if repository.hasQuickMetadata() {
+            QuickMetadata.markInstalled(profile)
+            return true
+        }
+        guard let url = await QuickMetadata.manifest(profile: profile, explicit: explicit),
+              repository.installQuickMetadata(url: url, profile: profile) else { return false }
+        QuickMetadata.markInstalled(profile)
+        return true
     }
     func openSetup() {
         DispatchQueue.main.async {
@@ -147,9 +153,21 @@ final class PhoneSources: NSObject, EmberSourceProvider {
     func available(profile: String) -> [String] {
         ManagedSource.enabled(for: profile).map(\.rawValue)
     }
+    func uninstall(profile: String, source: String) -> Bool {
+        guard profile == EmberSources.shared.profile, let preset = ManagedSource(rawValue: source) else { return false }
+        do {
+            try preset.uninstall(profile: profile)
+            Self.cache.removeAllObjects()
+            PlaybackTokens.clear()
+            return true
+        } catch { return false }
+    }
     func resolve(profile: String, source: String, type: String, video: String,
                  completion: @escaping ([EmberMediaLink]) -> Void) {
         guard let preset = ManagedSource(rawValue: source) else { completion([]); return }
+        #if targetEnvironment(simulator)
+        if (try? QuickSetup.read(profile))?.key == "simulator-fixture" { completion([]); return }
+        #endif
         Task {
             let rows = await preset.streams(type: type, video: video, profile: profile)
             let result: [EmberMediaLink] = rows.compactMap { row in
@@ -157,10 +175,12 @@ final class PhoneSources: NSObject, EmberSourceProvider {
                 var address = item.address
                 guard item.release != nil || URL(string: address)?.scheme == "https" else { return nil }
                 if item.release != nil || row["localPlayerOnly"] as? Bool == true {
-                    address = Self.prefix + UUID().uuidString
+                    let identity = item.release.map { "usenet:" + $0.id } ?? address
+                    address = Self.prefix + PlaybackTokens.token(profile: profile, address: identity)
                     Self.cache.setObject(item, forKey: address as NSString)
                 }
-                return EmberMediaLink(label: row.field("name"), details: row.field("title", "description"), address: address)
+                return EmberMediaLink(label: row.field("name"), details: row.field("title", "description"), address: address,
+                                      filename: (row["behaviorHints"] as? Object)?["filename"] as? String)
             }
             await MainActor.run { completion(result) }
         }

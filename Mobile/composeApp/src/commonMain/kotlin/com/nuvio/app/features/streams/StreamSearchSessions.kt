@@ -234,14 +234,17 @@ private fun CoroutineScope.launchStreamSearchTasks(
     val log = Logger.withTag("StreamSearch")
     targets.streamAddons.forEach { addon ->
         launch {
-            val url = buildAddonResourceUrl(
-                manifestUrl = addon.manifest.transportUrl,
-                resource = "stream",
-                type = targets.type,
-                id = targets.videoId,
-            )
-            log.d { "Fetching streams from: $url" }
             val group = runCatchingUnlessCancelled {
+                if (EmberSources.isManaged(addon.manifest.transportUrl)) {
+                    return@runCatchingUnlessCancelled EmberSources.streams(addon, targets.type, targets.videoId)
+                }
+                val url = buildAddonResourceUrl(
+                    manifestUrl = addon.manifest.transportUrl,
+                    resource = "stream",
+                    type = targets.type,
+                    id = targets.videoId,
+                )
+                log.d { "Fetching streams from: $url" }
                 val payload = fetchAddonResponseText(url = url, forceRefresh = forceRefresh)
                 StreamParser.parse(
                     payload = payload,

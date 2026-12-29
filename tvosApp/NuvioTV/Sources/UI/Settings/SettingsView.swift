@@ -17106,7 +17106,7 @@ private struct PlaybackSettingsView: View {
     @AppStorage(SettingsKey.essentialModeEnabled) private var essentialModeEnabled = false
     @AppStorage(SettingsKey.externalPlayer) private var externalPlayer = ExternalPlayer.builtIn.rawValue
     @AppStorage(SettingsKey.externalPlayerForwardSubtitles) private var externalPlayerForwardSubtitles = true
-    @AppStorage(SettingsKey.smartStreamSelection) private var smartStreamSelection = false
+    @AppStorage(SettingsKey.smartStreamSelection) private var smartStreamSelection = true
     @AppStorage(SettingsKey.reuseLastLink) private var reuseLastLink = false
     @AppStorage(SettingsKey.reuseLastLinkCacheHours) private var reuseLastLinkCacheHours = 24
     @AppStorage(SettingsKey.rememberLastSourceFocus) private var rememberLastSourceFocus = false
@@ -24053,9 +24053,9 @@ private struct AddonsSettingsSection: View {
                     )
                     .sheet(isPresented: $quickSetup) {
                         NavigationStack {
-                            SetupView(profile: ProfileSettings.activeProfileScope) {
-                                LocalPlaybackLink.clear()
-                                StreamsRepository.shared.resetForProfileChange()
+                            SetupView(profile: ProfileSettings.activeProfileScope) { installCatalog in
+                                reconcileQuickSetup(installCatalog: installCatalog)
+                                return installCatalog ? await installMetadata(explicit: true) : false
                             }
                         }
                     }
@@ -24070,70 +24070,6 @@ private struct AddonsSettingsSection: View {
                     action: refreshAddons
                 )
                 .settingsEntryAnchor()
-
-                if isReadOnly {
-                    SettingsInfoRow(
-                        title: L10n.string("tvos_settings_primary_addons_title", fallback: "Using Primary Profile Add-ons"),
-                        value: L10n.string("tvos_settings_read_only", fallback: "Read-only")
-                    )
-                } else {
-                    SettingsTextFieldRow(
-                        title: L10n.string("tvos_settings_add_on_url", fallback: "Add-on URL"),
-                        subtitle: L10n.string("tvos_settings_paste_a_stremio_manifest_link_or_stremio_2968c517", fallback: "Paste a Stremio manifest link or stremio:// install URL"),
-                        placeholder: L10n.string(
-                            "tvos_settings_addon_url_placeholder",
-                            fallback: "https://.../manifest.json"
-                        ),
-                        text: $addonURLInput,
-                        fieldWidth: 560,
-                        onCommit: addAddonFromInput
-                    )
-
-                    SettingsTextFieldRow(
-                        title: L10n.string("tvos_settings_add_on_name_optional", fallback: "Add-on Name (Optional)"),
-                        subtitle: L10n.string("tvos_settings_add_on_name_optional_subtitle", fallback: "Custom title for this add-on (e.g. AIOStreams 4K)"),
-                        placeholder: L10n.string(
-                            "tvos_settings_addon_name_placeholder",
-                            fallback: "e.g. AIOStreams 4K"
-                        ),
-                        text: $addonNameInput,
-                        fieldWidth: 560,
-                        onCommit: {
-                            if !addonURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                addAddonFromInput()
-                            }
-                        }
-                    )
-
-                    if AddonSetupWebKit.isAvailable {
-                        SettingsActionRow(
-                            title: L10n.string("tvos_settings_addon_install_browser_title", fallback: "Install Add-on via Browser"),
-                            subtitle: "Enter an add-on address or choose a bookmark, then select Install.",
-                            value: "",
-                            accentColor: accentColor
-                        ) {
-                            showingAddonSetupBrowser = true
-                        }
-                        .fullScreenCover(isPresented: $showingAddonSetupBrowser) {
-                            AddonSetupBrowserView(
-                                asksForAddress: true,
-                                configurableAddons: browserConfigurableAddons,
-                                onReconfigure: { addonID, manifestURL in
-                                    if let addon = syncedAddons.first(where: { $0.id == addonID }) {
-                                        reconfigureAddon(addon, withManifest: manifestURL)
-                                    }
-                                },
-                                onInstall: { manifestURL in
-                                    addonURLInput = manifestURL
-                                    addonNameInput = ""
-                                    addAddonFromInput()
-                                },
-                                onClose: { showingAddonSetupBrowser = false }
-                            )
-                            .ignoresSafeArea()
-                        }
-                    }
-                }
 
                 // One list with the AIOStreams row among the synced ones, each with its own
                 // identity, so a moved row keeps the focus (as moved add-ons always did).
@@ -24227,6 +24163,70 @@ private struct AddonsSettingsSection: View {
                         }
                     )
                 }
+
+                if isReadOnly {
+                    SettingsInfoRow(
+                        title: L10n.string("tvos_settings_primary_addons_title", fallback: "Using Primary Profile Add-ons"),
+                        value: L10n.string("tvos_settings_read_only", fallback: "Read-only")
+                    )
+                } else {
+                    SettingsTextFieldRow(
+                        title: L10n.string("tvos_settings_add_on_url", fallback: "Add-on URL"),
+                        subtitle: L10n.string("tvos_settings_paste_a_stremio_manifest_link_or_stremio_2968c517", fallback: "Paste a Stremio manifest link or stremio:// install URL"),
+                        placeholder: L10n.string(
+                            "tvos_settings_addon_url_placeholder",
+                            fallback: "https://.../manifest.json"
+                        ),
+                        text: $addonURLInput,
+                        fieldWidth: 560,
+                        onCommit: addAddonFromInput
+                    )
+
+                    SettingsTextFieldRow(
+                        title: L10n.string("tvos_settings_add_on_name_optional", fallback: "Add-on Name (Optional)"),
+                        subtitle: L10n.string("tvos_settings_add_on_name_optional_subtitle", fallback: "Custom title for this add-on (e.g. AIOStreams 4K)"),
+                        placeholder: L10n.string(
+                            "tvos_settings_addon_name_placeholder",
+                            fallback: "e.g. AIOStreams 4K"
+                        ),
+                        text: $addonNameInput,
+                        fieldWidth: 560,
+                        onCommit: {
+                            if !addonURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                addAddonFromInput()
+                            }
+                        }
+                    )
+
+                    if AddonSetupWebKit.isAvailable {
+                        SettingsActionRow(
+                            title: L10n.string("tvos_settings_addon_install_browser_title", fallback: "Install Add-on via Browser"),
+                            subtitle: "Enter an add-on address or choose a bookmark, then select Install.",
+                            value: "",
+                            accentColor: accentColor
+                        ) {
+                            showingAddonSetupBrowser = true
+                        }
+                        .fullScreenCover(isPresented: $showingAddonSetupBrowser) {
+                            AddonSetupBrowserView(
+                                asksForAddress: true,
+                                configurableAddons: browserConfigurableAddons,
+                                onReconfigure: { addonID, manifestURL in
+                                    if let addon = syncedAddons.first(where: { $0.id == addonID }) {
+                                        reconfigureAddon(addon, withManifest: manifestURL)
+                                    }
+                                },
+                                onInstall: { manifestURL in
+                                    addonURLInput = manifestURL
+                                    addonNameInput = ""
+                                    addAddonFromInput()
+                                },
+                                onClose: { showingAddonSetupBrowser = false }
+                            )
+                            .ignoresSafeArea()
+                        }
+                    }
+                }
             }
 
             TrackingAddonsSettingsGroup(
@@ -24244,6 +24244,21 @@ private struct AddonsSettingsSection: View {
             .ignoresSafeArea()
         }
         .task(id: "\(syncRefreshGeneration)\n\(streamAddonManifestURL)\n\(streamAddonManifestURLs)\n\(streamAddonManifestStates)") {
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["EMBERDECK_SIM_SETUP"] == "1" {
+                let profile = ProfileSettings.activeProfileScope
+                if (try? QuickSetup.read(profile)) == nil {
+                    try? QuickSetup.save(QuickSetup(key: "simulator-fixture", libraryPath: nil,
+                                                    installed: QuickSetup.aliases), profile)
+                }
+            }
+            #endif
+            let existing = CinemetaCatalogRepository.configuredStreamAddonPreferences
+            if !existing.contains(where: { item in ManagedSource.allCases.contains { $0.alias == item.url } }),
+               !ManagedSource.enabled(for: ProfileSettings.activeProfileScope).isEmpty {
+                reconcileQuickSetup(installCatalog: true)
+            }
+            _ = await installMetadata(explicit: false)
             await loadSyncedAddons()
         }
         .task(id: "\(aio.manifestURL ?? "")\n\(aio.phase == .running)") {
@@ -24252,6 +24267,59 @@ private struct AddonsSettingsSection: View {
         .onReceive(NotificationCenter.default.publisher(for: NuvioSyncManager.homeContentSyncedNotification).receive(on: RunLoop.main)) { _ in
             syncRefreshGeneration &+= 1
         }
+    }
+
+    @MainActor private func installMetadata(explicit: Bool) async -> Bool {
+        let profile = ProfileSettings.activeProfileScope
+        guard !ManagedSource.enabled(for: profile).isEmpty else { return false }
+        if CinemetaCatalogRepository.configuredStreamAddonPreferences.contains(where: { $0.url.hasPrefix(QuickMetadata.prefix) }) {
+            QuickMetadata.markInstalled(profile)
+            return true
+        }
+        guard let url = await QuickMetadata.manifest(profile: profile, explicit: explicit),
+              profile == ProfileSettings.activeProfileScope else { return false }
+        var preferences = CinemetaCatalogRepository.configuredStreamAddonPreferences
+        if !preferences.contains(where: { $0.url.hasPrefix(QuickMetadata.prefix) }) {
+            let index = preferences.firstIndex { $0.url == QuickSetup.catalog } ?? 0
+            preferences.insert(StreamAddonPreference(url: url, name: "AIOMetadata"), at: index)
+            CinemetaCatalogRepository.setConfiguredStreamAddonPreferences(preferences)
+            syncRefreshGeneration &+= 1
+            NotificationCenter.default.post(
+                name: NuvioSyncManager.addonOrderChangedNotification, object: preferences,
+                userInfo: [NuvioSyncManager.addonEditedProfileIdUserInfoKey: ProfileSettings.activeProfileID ?? ""]
+            )
+        }
+        QuickMetadata.markInstalled(profile)
+        return true
+    }
+
+    private func reconcileQuickSetup(installCatalog: Bool) {
+        let profile = ProfileSettings.activeProfileScope
+        let installed = ManagedSource.enabled(for: profile)
+        var preferences = CinemetaCatalogRepository.configuredStreamAddonPreferences
+        preferences.removeAll { item in
+            ManagedSource.allCases.contains { $0.alias == item.url && !installed.contains($0) }
+        }
+        if installCatalog {
+            if let index = preferences.firstIndex(where: { $0.url == QuickSetup.catalog }) {
+                preferences[index].enabled = true
+            } else {
+                preferences.insert(StreamAddonPreference(url: QuickSetup.catalog), at: 0)
+            }
+            CinemetaCatalogRepository.setCinemetaDisabled(false)
+            Self.setDeletedLocalAddonIDs(Self.deletedLocalAddonIDs().subtracting(["cinemeta"]))
+        }
+        for source in installed where !preferences.contains(where: { $0.url == source.alias }) {
+            preferences.append(StreamAddonPreference(url: source.alias, name: source.rawValue))
+        }
+        CinemetaCatalogRepository.setConfiguredStreamAddonPreferences(preferences)
+        LocalPlaybackLink.clear()
+        StreamsRepository.shared.resetForProfileChange()
+        syncRefreshGeneration &+= 1
+        NotificationCenter.default.post(
+            name: NuvioSyncManager.addonOrderChangedNotification, object: preferences,
+            userInfo: [NuvioSyncManager.addonEditedProfileIdUserInfoKey: ProfileSettings.activeProfileID ?? ""]
+        )
     }
 
     private func refreshAddons() {
@@ -24419,6 +24487,12 @@ private struct AddonsSettingsSection: View {
     /// the account instead of returning on the next pull.
     private func removeAddon(at index: Int) {
         guard !isReadOnly, syncedAddons.indices.contains(index) else { return }
+        if let source = ManagedSource.matching(syncedAddons[index].url) {
+            do { try source.uninstall(profile: ProfileSettings.activeProfileScope) }
+            catch { refreshedAddonsStatus = "Couldn’t remove add-on"; return }
+            LocalPlaybackLink.clear()
+            StreamsRepository.shared.resetForProfileChange()
+        }
         let removed = syncedAddons.remove(at: index)
         persistSyncedAddons(removedAddon: removed)
     }
@@ -24970,7 +25044,7 @@ struct StremioManifestCatalogExtra: Decodable {
 private struct SyncedAddonSettingsRow: View {
     let addon: SyncedAddon
     let accentColor: Color
-    /// The label beside the name; nil = "Synced".
+    /// Use the installed label for local add-ons.
     var badge: String? = nil
     /// The line under the name; nil = the add-on's description (or host).
     var subtitle: String? = nil
@@ -31414,7 +31488,7 @@ private struct AddonSettingsRow: View {
                                 .font(.system(size: 15, weight: .medium))
                                 .foregroundColor(.white.opacity(0.4))
                         }
-                        Text(L10n.string("tvos_settings_synced", fallback: "Synced"))
+                        Text("Installed")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(accentColor)
                     }

@@ -12,6 +12,14 @@ data class PlayerMediaInfo(
     val audioProfiles: List<String> = emptyList(),
     val hdr: List<String> = emptyList(),
     val bitDepth: Int? = null,
+    val decoder: String? = null,
+    val decoderDrops: Int? = null,
+    val displayDrops: Int? = null,
+    val bufferedSeconds: Double? = null,
+    val displayRate: Double? = null,
+    val colorPrimaries: String? = null,
+    val outputChannels: String? = null,
+    val renderSize: String? = null,
 )
 
 internal fun mpvMediaInfo(property: (String) -> String?): PlayerMediaInfo =
@@ -31,6 +39,16 @@ internal fun mpvMediaInfo(property: (String) -> String?): PlayerMediaInfo =
                 "pq" -> add("HDR10")
                 "hlg" -> add("HLG")
             }
+        },
+        decoder = property("hwdec-current")?.let { if (it == "no") "Software" else it },
+        decoderDrops = property("decoder-frame-drop-count")?.toIntOrNull(),
+        displayDrops = property("frame-drop-count")?.toIntOrNull(),
+        bufferedSeconds = property("demuxer-cache-duration")?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 },
+        displayRate = property("display-fps")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 },
+        colorPrimaries = property("video-params/primaries"),
+        outputChannels = property("audio-out-params/hr-channels") ?: property("audio-out-params/channels"),
+        renderSize = property("osd-width")?.toIntOrNull()?.takeIf { it > 0 }?.let { width ->
+            property("osd-height")?.toIntOrNull()?.takeIf { it > 0 }?.let { height -> "$width × $height" }
         },
         bitDepth = property("video-params/pixelformat")?.let(::mpvBitDepth),
     )

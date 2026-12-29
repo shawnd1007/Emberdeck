@@ -10650,7 +10650,7 @@ class PlayerViewModel: ObservableObject {
 
         let upscaling = reportedValue([debug?.videoUpscaling])
 
-        return ScenePlaybackInfo(
+        var info = ScenePlaybackInfo(
             engine: engineName,
             version: engineVer,
             videoCodec: videoCodec,
@@ -10674,6 +10674,11 @@ class PlayerViewModel: ObservableObject {
             audioStereoFoldedWarning: debug?.audioStereoFoldedWarning ?? false,
             avSyncGapMs: Self.sceneAVSyncGap(debug: debug)
         )
+        info.displayRate = reportedValue([debug?.display])
+        info.droppedFrames = reportedValue([debug?.dropped])
+        info.buffered = reportedValue([debug?.buffer])
+        info.audioRoute = reportedValue([debug?.route])
+        return info
     }
 
     static func sceneAudioPresentation(

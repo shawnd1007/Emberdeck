@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 
 object StreamsRepository {
     fun invalidatePresetResults() {
+        scope.launch { StreamSearchSessions.clear() }
         activeJob?.cancel()
         activeRequestKey = null
         _uiState.value = StreamsUiState()
@@ -114,6 +115,7 @@ object StreamsRepository {
 
         // Look up persisted binge group when both settings are enabled
         val persistedBingeGroup = if (
+            autoPlayMode != StreamAutoPlayMode.BEST_QUALITY &&
             playerSettings.streamAutoPlayPreferBingeGroup &&
             playerSettings.streamAutoPlayReuseBingeGroup
         ) {
@@ -166,8 +168,7 @@ object StreamsRepository {
         }
 
         val isNativeServerRequest = ServerStreams.isNativeRequest(videoId)
-        val serverSources = ServerStreams.sources(type, videoId, season, episode, forceRefresh) +
-            if (isNativeServerRequest) emptyList() else EmberSources.forVideo(type, videoId)
+        val serverSources = ServerStreams.sources(type, videoId, season, episode, forceRefresh)
         val preferredGroupIds = serverSources.filter { it.preferred }.mapTo(mutableSetOf()) { it.addonId }
         val installedAddons = if (isNativeServerRequest) emptyList() else AddonRepository.uiState.value.addons.enabledAddons()
         val pluginScrapers = if (AppFeaturePolicy.pluginsEnabled && !isNativeServerRequest) {

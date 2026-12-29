@@ -1,6 +1,8 @@
 package com.nuvio.app.features.addons
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.features.streams.EmberSources
+import com.nuvio.app.features.streams.StreamsRepository
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.sync.putSyncOriginClientId
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -70,11 +72,10 @@ object AddonRepository {
         val storedUrls = dedupeManifestUrls(AddonStorage.loadInstalledAddonUrls(currentProfileId))
         val enabledByUrl = loadLocalEnabledStates()
         log.d { "initialize() — local addon count: ${storedUrls.size}" }
-        if (storedUrls.isEmpty()) return
 
         val existingByUrl = _uiState.value.addons.associateBy(ManagedAddon::manifestUrl)
         _uiState.value = AddonsUiState(
-            addons = storedUrls.map { manifestUrl ->
+            addons = storedUrls.filterNot(EmberSources::isManaged).map { manifestUrl ->
                 existingByUrl[manifestUrl].toPendingAddon(
                     manifestUrl = manifestUrl,
                     enabled = enabledByUrl[manifestUrl],
@@ -82,7 +83,8 @@ object AddonRepository {
             },
         )
 
-        storedUrls.forEach { manifestUrl ->
+        reconcileQuickSetup()
+        storedUrls.filterNot(EmberSources::isManaged).forEach { manifestUrl ->
             val existing = existingByUrl[manifestUrl]
             val addon = _uiState.value.addons.firstOrNull { it.manifestUrl == manifestUrl }
             if (addon?.enabled == true && (existing == null || (addon.manifest == null && !addon.isRefreshing))) {
@@ -91,9 +93,67 @@ object AddonRepository {
         }
     }
 
+    private const val cinemeta = "https://v3-cinemeta.strem.io/manifest.json"
+
+    private fun isCinemeta(url: String) = url.substringBefore('?').equals(cinemeta, ignoreCase = true)
+
+    // One list drives Installed, playback availability, and both stream pickers.
+    // An older iPhone build saved credentials without registering any add-ons.
+    fun reconcileQuickSetup(installCatalog: Boolean = false) {
+        if (EmberSources.provider == null) return
+        if (!initialized) initialize()
+        val profileId = currentProfileId
+        val profile = EmberSources.profile
+        val presets = EmberSources.installed()
+        val order = dedupeManifestUrls(AddonStorage.loadInstalledAddonUrls(profileId))
+        val enabled = loadLocalEnabledStates()
+        val restore = presets.isNotEmpty() && order.none(EmberSources::isManaged)
+        if (profileId != currentProfileId || profile != EmberSources.profile) return
+        var addCatalog = false
+        val before = _uiState.value.addons
+        _uiState.update { state ->
+            val manual = state.addons.filterNot { EmberSources.isManaged(it.manifestUrl) }
+            addCatalog = (restore || installCatalog) && manual.none { isCinemeta(it.manifestUrl) }
+            val installed = presets.map { it.copy(enabled = enabled[it.manifestUrl] ?: true) }
+            val sorted = (manual + installed).sortedBy {
+                order.indexOf(it.manifestUrl).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE
+            }
+            val catalog = if (addCatalog) listOf(ManagedAddon(cinemeta, isRefreshing = true)) else emptyList()
+            state.copy(addons = catalog + sorted)
+        }
+        if (before != _uiState.value.addons) persist()
+        if (addCatalog) refreshAddon(cinemeta)
+    }
+
+    private fun isQuickMetadata(url: String) = url.startsWith("https://aiometadata.elfhosted.com/stremio/")
+
+    fun hasQuickMetadata(): Boolean = _uiState.value.addons.any { isQuickMetadata(it.manifestUrl) }
+
+    fun installQuickMetadata(url: String, profile: String): Boolean {
+        if (profile != EmberSources.profile || !isQuickMetadata(url) || !url.endsWith("/manifest.json")) return false
+        if (!initialized) initialize()
+        if (hasQuickMetadata()) return true
+        _uiState.update { state ->
+            val index = state.addons.indexOfFirst { isCinemeta(it.manifestUrl) }.coerceAtLeast(0)
+            val updated = state.addons.toMutableList()
+            updated.add(index, ManagedAddon(url, userSetName = "AIOMetadata", isRefreshing = true))
+            state.copy(addons = updated)
+        }
+        persist()
+        refreshAddon(url)
+        return true
+    }
+
+    fun activeQuickSetupNames(): List<String> = _uiState.value.addons
+        .filter { it.isActive && (EmberSources.isManaged(it.manifestUrl) || isCinemeta(it.manifestUrl) || isQuickMetadata(it.manifestUrl)) }
+        .map { if (isCinemeta(it.manifestUrl)) "Cinemeta" else if (isQuickMetadata(it.manifestUrl)) "AIOMetadata" else it.manifest!!.name }
+
     fun onProfileChanged(profileId: Int) {
         val effectiveProfileId = resolveEffectiveProfileId(profileId)
-        if (effectiveProfileId == currentProfileId && initialized) return
+        if (effectiveProfileId == currentProfileId && initialized) {
+            reconcileQuickSetup()
+            return
+        }
         cancelActiveRefreshes()
         currentProfileId = effectiveProfileId
         initialized = false
@@ -110,6 +170,7 @@ object AddonRepository {
     }
 
     suspend fun pullFromServer(profileId: Int) {
+        if (EmberSources.provider != null) return
         currentProfileId = resolveEffectiveProfileId(profileId)
         log.i { "pullFromServer() — profileId=$profileId, initialized=$initialized" }
         runCatching {
@@ -212,6 +273,11 @@ object AddonRepository {
 
     fun removeAddon(manifestUrl: String) {
         if (isUsingPrimaryAddonsFromSecondaryProfile()) return
+        if (EmberSources.isManaged(manifestUrl)) {
+            val name = _uiState.value.addons.firstOrNull { it.manifestUrl == manifestUrl }?.manifest?.name ?: return
+            if (EmberSources.provider?.uninstall(EmberSources.profile, name) != true) return
+            StreamsRepository.invalidatePresetResults()
+        }
         log.i { "removeAddon() — $manifestUrl" }
         var changed = false
         _uiState.update { current ->
@@ -268,6 +334,7 @@ object AddonRepository {
         if (!changed) return
         persist()
         pushToServer()
+        if (EmberSources.isManaged(manifestUrl)) StreamsRepository.invalidatePresetResults()
         if (shouldRefresh) {
             refreshAddon(manifestUrl)
         }
@@ -286,6 +353,11 @@ object AddonRepository {
         manifestUrl: String,
         forceRefresh: Boolean = false,
     ) {
+        if (EmberSources.isManaged(manifestUrl)) {
+            reconcileQuickSetup()
+            StreamsRepository.invalidatePresetResults()
+            return
+        }
         val existingJob = activeRefreshJobs[manifestUrl]
         if (existingJob?.isActive == true) return
 
@@ -339,6 +411,7 @@ object AddonRepository {
     }
 
     private fun pushToServer() {
+        if (EmberSources.provider != null) return
         if (isUsingPrimaryAddonsFromSecondaryProfile()) return
         val profileId = currentProfileId
         val addons = _uiState.value.addons

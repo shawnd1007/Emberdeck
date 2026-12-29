@@ -92,7 +92,7 @@ struct DetailsScreen: View {
     /// screen would treat it as Back and return to Home.
     @State private var isEpisodeMenuPresented = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @AppStorage(SettingsKey.smartStreamSelection) private var smartStreamSelection = false
+    @AppStorage(SettingsKey.smartStreamSelection) private var smartStreamSelection = true
     @AppStorage(SettingsKey.reuseLastLink) private var reuseLastLink = false
     @AppStorage(SettingsKey.smartStreamUseTopResult) private var smartStreamUseTopResult = false
     @AppStorage(SettingsKey.preserveAddonStreamOrder) private var preserveAddonOrder = false
@@ -1612,7 +1612,7 @@ struct DetailsScreen: View {
             let fallbackSession = UsenetFallbackSession(
                 selected: stream,
                 orderedStreams: alternatePool,
-                maxAttempts: autoFallbackEnabled ? UsenetFallbackSession.defaultMaxAttempts : 2,
+                maxAttempts: automated ? 2 : (autoFallbackEnabled ? UsenetFallbackSession.defaultMaxAttempts : 2),
                 isEnabled: { autoFallbackEnabled ? UsenetSettings.autoFallback() : true },
                 isUnplayable: { $0.unavailabilityReason != nil || UsenetAvailabilityChecker.shared.isIncomplete($0) }
             )
@@ -1686,6 +1686,14 @@ struct DetailsScreen: View {
                     }
                 }
                 isResolvingDebrid = false
+                if automated, !(lastError is CancellationError), PlaybackStartupTiming.isActive(token: startupToken),
+                   let alternate = alternatePool.first(where: { candidate in
+                       guard let raw = candidate.directURL, let url = URL(string: raw) else { return false }
+                       return UsenetStreamSpec(url: url) == nil
+                   }) {
+                    playStream(alternate, meta: meta, startupToken: startupToken, automated: true)
+                    return
+                }
                 cancelStartupRequest(token: startupToken)
                 isPreparingPlayback = false
                 isSmartPlaybackPending = false
@@ -4766,7 +4774,19 @@ enum StreamPickerListBuilder {
             preferAV1Sources: preferAV1Sources,
             capability: capability
         )
-        var result = displayed.filter { $0.unavailabilityReason == nil && !$0.isNotPlayable }
+        var result = displayed.filter { stream in
+            guard stream.unavailabilityReason == nil, !stream.isNotPlayable else { return false }
+            let text = [stream.name, stream.description, stream.filename].compactMap { $0 }.joined(separator: " ")
+            return text.range(of: #"\b(takedown|infringing file|file (?:was |has been )?(?:removed|deleted|unavailable)|download failed|not available due to|copyright infringement)\b"#,
+                              options: [.regularExpression, .caseInsensitive]) == nil
+        }
+        if sortOption == .quality {
+            // Preserve episode compatibility and use the configured order to break quality ties.
+            let tier = result.first.flatMap { episodeTarget?.match(for: $0) }
+            let matches = result.filter { episodeTarget?.match(for: $0) == tier }
+            let rest = result.filter { episodeTarget?.match(for: $0) != tier }
+            return matches.sorted { resolution(for: $0) > resolution(for: $1) } + rest
+        }
 
         if let preferredTags,
            preferredTags.bingeGroup != nil || preferredTags.releaseFingerprint != nil {
@@ -5361,7 +5381,7 @@ struct TvDetailsContent: View {
     @AppStorage(SettingsKey.shuffleAllSeries) private var shuffleAllSeries = false
     /// Redraws the Shuffle button after it's turned on or off.
     @State private var shuffleRevision = 0
-    @AppStorage(SettingsKey.smartStreamSelection) private var smartStreamSelection = false
+    @AppStorage(SettingsKey.smartStreamSelection) private var smartStreamSelection = true
     @AppStorage(SettingsKey.reuseLastLink) private var reuseLastLink = false
     @AppStorage(SettingsKey.trailersEnabled) private var trailersEnabled = true
     @AppStorage(SettingsKey.backgroundTrailersEnabled) private var backgroundTrailersEnabled = true
@@ -12421,7 +12441,7 @@ private struct TvDetailsEpisodes: View {
     @State private var fillerEpisodeIDs: Set<String> = []
     @State private var recapEpisodeIDs: Set<String> = []
     @State private var ratingOrderRevision: UInt64 = 0
-    @AppStorage(SettingsKey.smartStreamSelection) private var smartStreamSelection = false
+    @AppStorage(SettingsKey.smartStreamSelection) private var smartStreamSelection = true
     @AppStorage(SettingsKey.reuseLastLink) private var reuseLastLink = false
     @AppStorage(SettingsKey.revealNextEpisodeSpoilers) private var revealNextEpisodeSpoilers = false
     @AppStorage(SettingsKey.animeFillerTags) private var showFillerTags = true

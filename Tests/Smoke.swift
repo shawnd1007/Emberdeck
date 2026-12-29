@@ -41,6 +41,27 @@ import Security
             }
             fatalError("Rejected account accepted")
         } catch QuickSetup.SetupError.rejected {}
+        let metadataURL = QuickMetadata.prefix + UUID().uuidString + "/manifest.json"
+        let created = await QuickMetadata.create(password: "fixture") { url, bearer, body in
+            precondition(url == QuickMetadata.host + "/api/config/save")
+            precondition(bearer == nil && !String(describing: body).contains(sample))
+            let config = body?["config"] as? Object
+            precondition(config?.rows("catalogs").count == 2 && config?["services"] == nil)
+            return (200, ["success": true, "installUrl": metadataURL])
+        }
+        precondition(created == metadataURL)
+        precondition(!QuickMetadata.validURL(metadataURL + "?key=fixture"))
+        precondition(!QuickMetadata.validURL(QuickMetadata.host + "/manifest.json"))
+        precondition(!QuickMetadata.validManifest(["id": "com.aio.metadata", "resources": []]))
+        precondition(QuickMetadata.validManifest(["id": "aio-metadata", "resources": ["catalog", "meta"],
+                                                 "catalogs": [["id": "tmdb.trending"]]]))
+        let token = PlaybackTokens.token(profile: "one", address: sample)
+        precondition(token == PlaybackTokens.token(profile: "one", address: sample))
+        precondition(token != PlaybackTokens.token(profile: "two", address: sample))
+        precondition(!token.contains(sample))
+        PlaybackTokens.clear()
+        precondition(token != PlaybackTokens.token(profile: "one", address: sample))
+        print("Metadata configuration and retry identities passed")
         let series = NewsAccount.parameters("tt1234567:2:4")
         precondition(series?["season"] == "2" && series?["ep"] == "4" && series?["t"] == "tvsearch")
         precondition(NewsAccount.parameters("tt1234567")?["t"] == "movie")

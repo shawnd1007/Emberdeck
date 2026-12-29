@@ -116,6 +116,24 @@ internal fun StreamInfoOverlay(
                 }
             }
 
+            if (mediaInfo.bufferedSeconds != null || mediaInfo.decoder != null || mediaInfo.displayDrops != null) {
+                StreamInfoSection("Playback") {
+                    StreamInfoRow {
+                        StreamInfoItem("Decoder", mediaInfo.decoder)
+                        StreamInfoItem("Buffer", mediaInfo.bufferedSeconds?.let { formatDecimal(it, 1) + " s" })
+                        StreamInfoItem("Decoder drops", mediaInfo.decoderDrops?.toString())
+                        StreamInfoItem("Display drops", mediaInfo.displayDrops?.toString())
+                    }
+                    StreamInfoRow {
+                        StreamInfoItem("Render", mediaInfo.renderSize)
+                        StreamInfoItem("Display", mediaInfo.displayRate?.let { formatDecimal(it, 2) + " Hz" })
+                        StreamInfoItem("Color", (mediaInfo.hdr + listOfNotNull(mediaInfo.colorPrimaries,
+                            mediaInfo.bitDepth?.let { "$it-bit" })).joinToString(" · ").ifEmpty { null })
+                        StreamInfoItem("Output", mediaInfo.outputChannels)
+                    }
+                }
+            }
+
             if (mediaInfo.audioCodec != null || mediaInfo.audioChannels != null || audioTrack?.language != null) {
                 StreamInfoSection(stringResource(Res.string.stream_info_section_audio)) {
                     StreamInfoRow {

@@ -9,7 +9,7 @@ An independent player for Apple TV and iPhone. Emberdeck combines two native Nuv
 | Open a service | Sidebar → Streaming Services | Browse → Streaming Services |
 | Pin services | Choose my services → Done → My Services | Same |
 | Connect sources | Add-ons → Quick Setup | Browse → Add-ons → Quick Setup |
-| Manage other add-ons | Add-ons | Browse → Add-ons → Manage add-ons |
+| Manage add-ons | Add-ons | Browse → Add-ons → Installed |
 | Revisit saved titles | Library | Library |
 
 ### How browsing works
@@ -20,9 +20,18 @@ The shared directory has 37 built-in services and 22 genres. Select a service to
 
 Each installation has independent profiles, saved lists, viewing history and credentials. There is no Emberdeck sync service. Account-dependent Watch Party is unavailable. Optional services have their own authentication. Changing or removing the local app does not revoke a third-party credential.
 
-* Real-Debrid needs a premium API key. Connecting sends it to Real-Debrid, Torrentio and hosted AIOStreams. The preset checks manifests and enables available sources.
-* Usenet needs a Newshosting login and DrunkenSlug API key. It checks the news server and indexer before saving. The combined option can connect one provider even when the other fails.
+* Real-Debrid needs a premium API key. Connecting sends it to Real-Debrid, Torrentio and hosted AIOStreams. One submission registers AIOMetadata, Cinemeta and the verified Torrentio RD and AIOStreams providers in Installed. This is Lantern’s Apple TV Quick Setup preset. A provider that fails verification can be retried with the saved key.
+* Usenet needs a Newshosting login and DrunkenSlug API key. It checks the news server and indexer before adding Usenet, AIOMetadata and Cinemeta to Installed. The combined option can connect one provider even when the other fails.
+* AIOMetadata uses an independent, English-language configuration hosted by ElfHosted. It includes movie and series catalogs and receives no Debrid or Usenet keys. The app validates its catalog and metadata resources before installing it. Cinemeta stays available if the service is down. Removing the add-on locally leaves the hosted configuration intact.
 * Quick Setup uses device-only Keychain entries scoped to a profile. Never put personal keys, provisioning profiles or signing certificates in Git. Manual add-ons retain their upstream configuration behavior.
+
+For an existing setup, open Add-ons to load the saved providers. Use the installed list to disable, move or remove one add-on. Disconnecting a preset in Quick Setup removes its playback add-ons but keeps Cinemeta and manually installed add-ons. A disabled add-on stays disabled after relaunch.
+
+### Playback and stream info
+
+Play defaults to the highest available resolution. On iPhone, choose Best quality, select manually, keep provider order, or set a custom rule in playback settings. Apple TV uses Auto Select Stream with Quality sorting. Hold Play on details to pick a source manually. Automatic playback filters removal notices and tries alternate candidates after startup failures. A source can still fail after playback has started. An indexer can count an attempted Usenet grab toward its quota.
+
+Open Stream Info in the iPhone player or Info on Apple TV to see video and audio details, buffer, dropped frames and display information. Available measurements depend on the playback engine and hardware. The iPhone updates its measurements once per second while the panel is open.
 
 ### Development
 
@@ -45,10 +54,10 @@ The script verifies the SHA-256 of NuvioEngine 0.1.6 before extraction. The full
 tuist generate --no-open --path tvosApp
 xcodebuild -workspace tvosApp/NuvioTV.xcworkspace -scheme NuvioTV \
   -configuration Debug -destination 'generic/platform=tvOS Simulator' \
-  CODE_SIGNING_ALLOWED=NO build
+  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
 ```
 
-The upstream workspace and scheme names are retained. The tvOS bundle is `com.shawndelegal.emberdeck.tv`. For simulator launches only, `SIMCTL_CHILD_EMBERDECK_TAB` can be set to `genres`, `services` or `addons` before launching via simctl.
+Use simulator signing for Quick Setup tests so the simulator can access Keychain. The upstream workspace and scheme names are retained. The tvOS bundle is `com.shawndelegal.emberdeck.tv`. For simulator launches only, `SIMCTL_CHILD_EMBERDECK_TAB` can be set to `genres`, `services` or `addons` before launching via simctl.
 
 **Checks**
 

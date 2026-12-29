@@ -518,6 +518,12 @@ actor StremioManifestDataCache {
 
     func dataEntry(for url: URL) async -> StremioManifestDataEntry? {
         if let entry = cachedData[url] { return entry }
+        if let source = ManagedSource.matching(url) {
+            guard let data = source.manifestData else { return nil }
+            let entry = StremioManifestDataEntry(identity: UUID(), data: data, responseURL: url, urlCache: nil)
+            cachedData[url] = entry
+            return entry
+        }
 
         let flight: InFlightEntry
         if let current = inFlight[url] {

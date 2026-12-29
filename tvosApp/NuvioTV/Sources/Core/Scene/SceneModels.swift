@@ -62,6 +62,10 @@ struct ScenePlaybackInfo: Equatable, Sendable {
     var audioOutputFormat: String?
     var audioShapingDetail: String?
     var audioStereoFoldedWarning: Bool
+    var displayRate: String?
+    var droppedFrames: String?
+    var buffered: String?
+    var audioRoute: String?
     var avSyncGapMs: Double?
     
     init(

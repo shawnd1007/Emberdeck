@@ -678,15 +678,21 @@ final class StreamsRepository: ObservableObject {
         let manifestURLs = CinemetaCatalogRepository.configuredStreamAddonManifestURLs
         guard !manifestURLs.isEmpty else { return false }
         let manifests = await loadManifestsConcurrently(urls: manifestURLs)
+        let profile = ProfileSettings.activeProfileScope
+        let sources = manifestURLs.compactMap(ManagedSource.matching)
         let streamURLs: [URL] = manifestURLs.compactMap { manifestURL in
+            guard ManagedSource.matching(manifestURL) == nil else { return nil }
             guard let manifest = manifests[manifestURL],
                   manifest.supportsResource("stream", type: type, id: videoId) else { return nil }
             return AddonTransportUrls.buildResourceURL(
                 manifestURL: manifestURL, resource: "stream", type: type, id: videoId
             )
         }
-        guard !streamURLs.isEmpty else { return false }
+        guard !streamURLs.isEmpty || !sources.isEmpty else { return false }
         return await withTaskGroup(of: Bool.self) { group in
+            for source in sources {
+                group.addTask { await !source.streams(type: type, video: videoId, profile: profile).isEmpty }
+            }
             for url in streamURLs {
                 group.addTask { await Self.hasPlayableStream(at: url) }
             }
@@ -815,11 +821,9 @@ final class StreamsRepository: ObservableObject {
         // an anime id no integration converts, when a plugin is on to ask.
         let pluginVideoId = await Self.pluginVideoId(for: videoId, hasPlugins: !PluginStreamDiscovery.targets(type: type).isEmpty)
         guard !Task.isCancelled else { return }
-        let emberProfile = ProfileSettings.activeProfileScope
-        let presets = ManagedSource.enabled(for: emberProfile)
         let pluginTargets = PluginStreamDiscovery.targets(type: type, videoID: pluginVideoId)
 
-        guard !presets.isEmpty || !enabledURLs.isEmpty || !pluginTargets.isEmpty || startingAIO else {
+        guard !enabledURLs.isEmpty || !pluginTargets.isEmpty || startingAIO else {
             let finalGroups = currentOwnedGroups() + trailingGroups
             state = StreamsDiscoveryState(
                 requestKey: requestKey,
@@ -883,7 +887,7 @@ final class StreamsRepository: ObservableObject {
             ownedGroups: resolvedLocalGroups,
             manifests: Array(manifestsByURL.values)
         )
-        guard !presets.isEmpty || !targets.isEmpty || !pluginTargets.isEmpty || startingAIO || hasExternalSubtitleCandidates else {
+        guard !targets.isEmpty || !pluginTargets.isEmpty || startingAIO || hasExternalSubtitleCandidates else {
             state = StreamsDiscoveryState(
                 requestKey: requestKey,
                 revision: state.revision &+ 1,
@@ -916,8 +920,7 @@ final class StreamsRepository: ObservableObject {
                 lastGroups = [waiting]
             }
         }
-        let managedGroups = presets.map { AddonStreamGroup(addonId: $0.alias, displayName: $0.rawValue) }
-        let initialGroups = currentOwnedGroups() + managedGroups + addonGroups + pluginTargets.map {
+        let initialGroups = currentOwnedGroups() + addonGroups + pluginTargets.map {
             AddonStreamGroup(addonId: $0.groupID, displayName: $0.displayName, streams: [], isLoading: true, error: nil)
         } + lastGroups + trailingGroups
         state = StreamsDiscoveryState(
@@ -930,14 +933,6 @@ final class StreamsRepository: ObservableObject {
         )
 
         await withTaskGroup(of: GroupUpdate.self) { group in
-            for preset in presets {
-                group.addTask {
-                    let streams = await preset.tvStreams(type: type, video: videoId, profile: emberProfile)
-                    let result = AddonStreamGroup(addonId: preset.alias, displayName: preset.rawValue,
-                                                  streams: streams, isLoading: false)
-                    return GroupUpdate(addonId: preset.alias, group: result)
-                }
-            }
             for target in targets {
                 group.addTask { [weak self] in
                     await Self.fetchAddonGroup(target: target, type: type, videoId: videoId) { [weak self] partial in
@@ -1236,6 +1231,13 @@ final class StreamsRepository: ObservableObject {
         videoId: String,
         onPartial: PartialGroupHandler? = nil
     ) async -> GroupUpdate {
+        if let preset = ManagedSource.matching(target.manifestURL) {
+            let profile = ProfileSettings.activeProfileScope
+            let streams = await preset.tvStreams(type: type, video: target.requestIds.first ?? videoId, profile: profile)
+            let result = AddonStreamGroup(addonId: target.addonId, displayName: target.displayName,
+                                          streams: streams, isLoading: false)
+            return GroupUpdate(addonId: target.addonId, group: result)
+        }
         // AIOStreams listening again after the Home screen.
         await AIOStreamsHost.waitWhileWaking(for: target.manifestURL)
         let ids = target.requestIds.isEmpty ? [videoId] : target.requestIds
@@ -1528,6 +1530,10 @@ final class StreamsRepository: ObservableObject {
     }()
 
     nonisolated private static func fetchManifest(_ url: URL) async -> StreamAddonManifest? {
+        if let preset = ManagedSource.matching(url) {
+            guard let data = preset.manifestData else { return nil }
+            return try? JSONDecoder().decode(StreamAddonManifest.self, from: data)
+        }
         var request = URLRequest(url: url)
         request.timeoutInterval = 8
         guard let (data, response) = try? await manifestSession.data(for: request),

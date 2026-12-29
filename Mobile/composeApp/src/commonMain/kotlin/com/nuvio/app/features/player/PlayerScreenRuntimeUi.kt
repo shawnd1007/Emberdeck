@@ -833,6 +833,15 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             showSubmitIntroModal = false
         },
     )
+    if (showStreamInfo) {
+        LaunchedEffect(playerController, activeSourceUrl) {
+            val controller = playerController ?: return@LaunchedEffect
+            while (showStreamInfo) {
+                kotlinx.coroutines.delay(1000)
+                streamMediaInfo = controller.getMediaInfo()
+            }
+        }
+    }
     StreamInfoOverlay(
         visible = showStreamInfo,
         addonName = activeProviderName,

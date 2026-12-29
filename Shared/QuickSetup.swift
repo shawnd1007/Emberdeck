@@ -169,7 +169,9 @@ struct QuickSetup: Codable {
   static func send(_ link: String, _ bearer: String?, _ body: Object?) async -> (Int, Object) {
     guard let url = URL(string: link), url.scheme == "https", url.user == nil, url.password == nil,
       url.query == nil, url.fragment == nil, url.port == nil,
-      ["api.real-debrid.com", "torrentio.strem.fun", "aiostreams.elfhosted.com"].contains(url.host ?? "")
+      ["api.real-debrid.com", "torrentio.strem.fun", "aiostreams.elfhosted.com",
+       "aiometadata.elfhosted.com"].contains(url.host ?? ""),
+      bearer == nil || url.host == "api.real-debrid.com"
     else { return (0, [:]) }
     let config = URLSessionConfiguration.ephemeral
     config.urlCache = nil
@@ -198,4 +200,96 @@ struct QuickSetup: Codable {
       return (status, try JSONSerialization.jsonObject(with: data) as? Object ?? [:])
     } catch { return (0, [:]) }
   }
+}
+
+// The unconfigured AIOMetadata manifest has no resources. Provision a metadata-only
+// configuration once per profile. No playback service or personal credential is included.
+@MainActor enum QuickMetadata {
+    static let host = "https://aiometadata.elfhosted.com"
+    static let prefix = host + "/stremio/"
+    private static var pending = [String: Task<String?, Never>]()
+
+    static func marker(_ profile: String) -> String { "emberdeck.metadata.installed." + profile }
+    static func markInstalled(_ profile: String) {
+        UserDefaults.standard.set(true, forKey: marker(profile))
+    }
+
+    static func manifest(profile: String, explicit: Bool) async -> String? {
+        if !explicit && UserDefaults.standard.bool(forKey: marker(profile)) { return nil }
+        if let task = pending[profile] { return await task.value }
+        let task = Task<String?, Never> {
+            let account = "metadata." + profile
+            do {
+                let existing = try QuickSetup.read(account)
+                let password = existing?.key ?? UUID().uuidString + UUID().uuidString
+                let url: String
+                if let previouslySaved = existing?.libraryPath, validURL(previouslySaved) {
+                    url = previouslySaved
+                } else {
+                    guard let created = await create(password: password, request: QuickSetup.send) else { return nil }
+                    url = created
+                    try QuickSetup.save(QuickSetup(key: password, libraryPath: url), account)
+                }
+                let (code, manifest) = await QuickSetup.send(url, nil, nil)
+                guard code == 200, validManifest(manifest) else { return nil }
+                return url
+            } catch { return nil }
+        }
+        pending[profile] = task
+        defer { pending.removeValue(forKey: profile) }
+        return await task.value
+    }
+
+    static func validURL(_ value: String) -> Bool {
+        let pieces = value.split(separator: "/")
+        return pieces.count == 5 && UUID(uuidString: String(pieces[3])) != nil
+            && value == prefix + pieces[3] + "/manifest.json"
+    }
+
+    static func validManifest(_ manifest: Object) -> Bool {
+        guard manifest.string("id") == "aio-metadata" else { return false }
+        let resources = (manifest["resources"] as? [Any] ?? []).compactMap { item in
+            item as? String ?? (item as? Object)?.string("name")
+        }
+        return resources.contains("meta") && resources.contains("catalog") && !manifest.rows("catalogs").isEmpty
+    }
+
+    static func create(password: String, request: QuickSetup.Request) async -> String? {
+        let config: Object = [
+            "language": "en-US",
+            "providers": ["movie": "tmdb", "series": "tvdb", "anime": "mal", "anime_id_provider": "imdb"],
+            "catalogs": ["movie", "series"].map { type -> Object in
+                ["id": "tmdb.trending", "source": "tmdb", "type": type, "name": "TMDB Trending",
+                 "enabled": true, "showInHome": true]
+            },
+            "search": ["enabled": false], "apiKeys": Object(),
+        ]
+        let (code, result) = await request(host + "/api/config/save", nil, ["config": config, "password": password])
+        let url = result.string("installUrl")
+        guard (200..<300).contains(code), result["success"] as? Bool == true, validURL(url) else { return nil }
+        return url
+    }
+}
+
+// Give a protected source the same opaque identity across retries, without writing
+// the address into playback history. A newly signed address gets a fresh identity.
+enum PlaybackTokens {
+    private static let lock = NSLock()
+    private static let labels: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 4096
+        return cache
+    }()
+
+    static func token(profile: String, address: String) -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        let key = (profile + "\n" + address) as NSString
+        if let value = labels.object(forKey: key) { return value as String }
+        let value = UUID().uuidString
+        labels.setObject(value as NSString, forKey: key)
+        return value
+    }
+
+    static func clear() { labels.removeAllObjects() }
 }

@@ -3,6 +3,19 @@ package com.nuvio.app.features.streams
 import com.nuvio.app.core.build.AppFeaturePolicy
 
 object StreamAutoPlaySelector {
+    private val resolutionTag = Regex("""(?:^|[^0-9])(4320|2160|1440|1080|720|576|480|360)(?:p|i|\b)""")
+    private val uhdTag = Regex("""\b(4k|uhd)\b""")
+    private val unavailable = Regex("""\b(takedown|infringing file|file (?:was |has been )?(?:removed|deleted|unavailable)|download failed|not available due to|copyright infringement)\b""")
+
+    // Like Lantern, keep equally ranked sources in provider order.
+    internal fun qualityRank(stream: StreamItem): Int {
+        val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints.filename)
+            .joinToString(" ").lowercase()
+        if (unavailable.containsMatchIn(text)) return -1
+        val height = resolutionTag.findAll(text).maxOfOrNull { it.groupValues[1].toInt() } ?: 0
+        return if (uhdTag.containsMatchIn(text)) maxOf(height, 2160) else height
+    }
+
 
     fun orderAddonStreams(
         groups: List<AddonStreamGroup>,
@@ -102,6 +115,25 @@ object StreamAutoPlaySelector {
             return StreamAutoPlayEvaluation()
         }
 
+        if (mode == StreamAutoPlayMode.BEST_QUALITY) {
+            val seen = mutableSetOf<String>()
+            var newsAttempts = 0
+            val ranked = candidateStreams.asSequence()
+                .filter { it.isAutoPlayable(debridEnabled, activeResolverProviderId) }
+                .map { it to qualityRank(it) }
+                .filter { it.second >= 0 }
+                .sortedByDescending { it.second }
+                .map { it.first }
+                .filter { stream -> stream.playableDirectUrl?.let(seen::add) ?: true }
+                .filter { stream -> stream.addonName != "Usenet" || ++newsAttempts <= 2 }
+                .toList()
+            return StreamAutoPlayEvaluation(
+                stream = ranked.firstOrNull(), readyStreams = ranked,
+                hasPendingDebridCandidate = ranked.isEmpty() && candidateStreams.any {
+                    it.isPendingDebridAutoPlay(debridEnabled, activeResolverProviderId)
+                },
+            )
+        }
         val targetBingeGroup = preferredBingeGroup?.trim().orEmpty()
         val bingeGroupCandidates = if (preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
             candidateStreams.filter { stream -> stream.behaviorHints.bingeGroup == targetBingeGroup }
@@ -135,7 +167,7 @@ object StreamAutoPlaySelector {
         }
         val matchingStreams = when (mode) {
             StreamAutoPlayMode.MANUAL -> emptyList()
-            StreamAutoPlayMode.FIRST_STREAM -> candidateStreams
+            StreamAutoPlayMode.BEST_QUALITY, StreamAutoPlayMode.FIRST_STREAM -> candidateStreams
             StreamAutoPlayMode.REGEX_MATCH -> {
                 val pattern = regexPattern.trim()
 

@@ -52,6 +52,11 @@ internal fun StreamAutoPlayModeDialog(
             Res.string.settings_playback_stream_selection_mode_manual_description,
         ),
         Triple(
+            StreamAutoPlayMode.BEST_QUALITY,
+            Res.string.ember_best_quality,
+            Res.string.ember_best_quality_description,
+        ),
+        Triple(
             StreamAutoPlayMode.FIRST_STREAM,
             Res.string.settings_playback_stream_selection_mode_first_stream,
             Res.string.settings_playback_stream_selection_mode_first_stream_description,

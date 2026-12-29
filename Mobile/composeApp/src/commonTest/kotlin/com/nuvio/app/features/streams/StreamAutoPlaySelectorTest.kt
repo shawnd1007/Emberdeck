@@ -7,6 +7,25 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StreamAutoPlaySelectorTest {
+    @Test
+    fun emberdeckQualityAndFallback() {
+        val hd = stream("A", "https://example.invalid/hd", name = "1080p")
+        val best = stream("B", "https://example.invalid/uhd", name = "4K HDR")
+        val tie = stream("C", "https://example.invalid/tie", name = "2160p")
+        val removed = stream("A", "https://example.invalid/gone", name = "4320p · file removed")
+        val notice = stream("B", "https://example.invalid/notice", name = "Takedown 4K")
+        val news = (1..4).map { stream("Usenet", "https://example.invalid/n$it", name = "720p") }
+        fun ranked(candidates: List<StreamItem>) = StreamAutoPlaySelector.evaluateAutoPlayStream(
+            streams = candidates, mode = StreamAutoPlayMode.BEST_QUALITY, regexPattern = "",
+            source = StreamAutoPlaySource.ALL_SOURCES, installedAddonNames = setOf("A", "B", "C", "Usenet"),
+            selectedAddons = emptySet(), selectedPlugins = emptySet(),
+        )
+        val candidates = listOf(hd, removed, best, best, notice, tie) + news
+        assertEquals(listOf(best, tie, hd) + news.take(2), ranked(candidates).readyStreams)
+        assertEquals(tie, ranked(candidates.filterNot { it == best }).stream)
+        assertNull(ranked(listOf(removed, notice)).stream)
+    }
+
 
     @Test
     fun `bingeGroup-first selects matching stream before first stream mode`() {

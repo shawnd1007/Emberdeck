@@ -80,6 +80,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     val videoId = activeVideoId ?: return false
 
     activeStream?.playerSourceIdentityKey()?.let(sourceFallbackTriedKeys::add)
+    if (activeStream?.addonName == "Usenet") usenetAttempts.add(failedUrl)
     val failedInfoHash = activeStream?.p2pInfoHash ?: currentStreamInfoHash
     val failedAddonId = activeProviderAddonId
     val season = activeSeasonNumber
@@ -99,7 +100,9 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
             while (sourceFallbackAttempts < playerSettingsUiState.streamAutoPlayFallbackMaxSources) {
                 val state = PlayerStreamsRepository.sourceState.value
                 val next = nextSourceFallbackCandidate(
-                    streams = state.groups.flatMap { it.streams },
+                    streams = state.groups.flatMap { it.streams }.filterNot {
+                        it.addonName == "Usenet" && usenetAttempts.size >= 2
+                    },
                     settings = playerSettingsUiState,
                     triedKeys = sourceFallbackTriedKeys,
                     failedAddonId = failedAddonId,
@@ -113,6 +116,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                     continue
                 }
                 next.playerSourceIdentityKey()?.let(sourceFallbackTriedKeys::add)
+                if (next.addonName == "Usenet") next.playableDirectUrl?.let(usenetAttempts::add)
                 sourceFallbackAttempts++
 
                 val playable = when (

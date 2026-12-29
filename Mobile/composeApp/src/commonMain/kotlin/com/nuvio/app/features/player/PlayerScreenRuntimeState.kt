@@ -229,6 +229,7 @@ internal class PlayerScreenRuntime(
     var autoSelectedSourceUrl: String? = args.sourceUrl.takeIf { args.sourceAutoSelected && it.isNotBlank() }
     var sourceFallbackAttempts = 0
     val sourceFallbackTriedKeys = mutableSetOf<String>()
+    val usenetAttempts = mutableSetOf<String>()
     var sourceFallbackJob: Job? = null
 
     var showAudioModal by mutableStateOf(false)

@@ -1,6 +1,19 @@
 import Foundation
 
 extension ManagedSource {
+    static func matching(_ url: URL) -> Self? {
+        allCases.first { $0.alias == url.absoluteString }
+    }
+
+    // The settings, catalog and stream repositories decode the same local descriptor.
+    var manifestData: Data? {
+        try? JSONSerialization.data(withJSONObject: [
+            "id": "ember." + rawValue.lowercased().replacingOccurrences(of: " ", with: "-"),
+            "name": rawValue, "version": "1.0.0", "description": "Quick Setup · Movies and TV",
+            "types": ["movie", "series"], "resources": ["stream"], "catalogs": [],
+        ] as Object)
+    }
+
     func tvStreams(type: String, video: String, profile: String) async -> [NuvioStream] {
         let rows = await streams(type: type, video: video, profile: profile)
         return rows.compactMap { row in
@@ -40,7 +53,7 @@ final class LocalPlaybackLink {
     }
 
     static func store(_ url: URL, profile: String) -> String {
-        let token = "https://" + domain + "/" + UUID().uuidString
+        let token = "https://" + domain + "/" + PlaybackTokens.token(profile: profile, address: url.absoluteString)
         links.setObject(LocalPlaybackLink(url, profile: profile), forKey: token as NSString)
         return token
     }
@@ -51,5 +64,8 @@ final class LocalPlaybackLink {
         return item.url
     }
 
-    static func clear() { links.removeAllObjects() }
+    static func clear() {
+        links.removeAllObjects()
+        PlaybackTokens.clear()
+    }
 }

@@ -2,6 +2,36 @@ import XCTest
 @testable import NuvioTV
 
 final class StreamQualityTagsTests: XCTestCase {
+    func testEmberdeckHighestQualityAndUnavailableSources() {
+        let hd = NuvioStream(url: "https://example.invalid/one.mkv", name: "1080p",
+                             description: "HD", addonName: "A")
+        let uhd = NuvioStream(url: "https://example.invalid/two.mkv", name: "2160p",
+                              description: "Ultra HD", addonName: "B")
+        let gone = NuvioStream(url: "https://example.invalid/unavailable.mkv", name: "2160p",
+                               description: "File removed", addonName: "C")
+        let ranked = StreamPickerListBuilder.automaticStreams(
+            streams: [hd, gone, uhd], sortOption: .quality, includeDebrid: false,
+            cachedOnly: false, preserveAddonStreams: false
+        )
+        XCTAssertEqual(ranked.map(\.id), [uhd.id, hd.id])
+        let decision = LiveStreamFailoverPolicy.decide(
+            isLive: false, currentURL: uhd.directURL, retriedURLs: [], failedURLs: [], errorMessage: "HTTP 410"
+        )
+        XCTAssertFalse(decision.retryCurrent)
+        XCTAssertEqual(ranked.first { !decision.exclusions.contains($0.directURL ?? "") }?.id, hd.id)
+    }
+
+    func testEmberdeckLocalAddonsSupportMoviesAndEpisodes() throws {
+        for source in ManagedSource.allCases {
+            let url = try XCTUnwrap(URL(string: source.alias))
+            XCTAssertEqual(ManagedSource.matching(url), source)
+            let manifest = try JSONDecoder().decode(StreamAddonManifest.self, from: XCTUnwrap(source.manifestData))
+            XCTAssertTrue(manifest.supportsResource("stream", type: "movie", id: "tt0133093"))
+            XCTAssertTrue(manifest.supportsResource("stream", type: "series", id: "tt0903747:1:1"))
+            XCTAssertFalse(manifest.supportsResource("meta", type: "movie", id: "tt0133093"))
+        }
+    }
+
     func testParsesDolbyVisionHDRAtmosAndResolution() {
         let tags = StreamQualityTags.parse(
             name: "Movie 2160p DV HDR Atmos",

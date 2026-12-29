@@ -523,6 +523,18 @@ struct ScenePanelView: View {
                     }
                 }
                 
+                telemetryCard(title: "LIVE PLAYBACK", width: 460, height: 256) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        infoRow(label: "Display", value: info.displayRate ?? "—")
+                        infoRow(label: "Dropped", value: info.droppedFrames ?? "—")
+                        infoRow(label: "Buffer", value: info.buffered ?? "—")
+                        infoRow(label: "Audio route", value: info.audioRoute ?? "—")
+                        if let gap = info.avSyncGapMs {
+                            infoRow(label: "A/V sync", value: String(format: "%+.1f ms", gap))
+                        }
+                    }
+                }
+
                 // Section 2: VIDEO STREAM
                 telemetryCard(title: "VIDEO STREAM", width: 560, height: 256) {
                     VStack(alignment: .leading, spacing: 4) {

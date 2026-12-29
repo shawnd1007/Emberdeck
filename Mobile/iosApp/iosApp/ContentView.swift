@@ -1495,6 +1495,34 @@ struct NativeNavContentView: View {
                 .accessibilityHidden(appCoordinator.isAppReady)
                 .zIndex(1)
         }
+        .task(id: appCoordinator.isAppReady) {
+            guard appCoordinator.isAppReady else { return }
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["EMBERDECK_SIM_SETUP"] == "1" {
+                let profile = EmberSources.shared.profile
+                if (try? QuickSetup.read(profile)) == nil {
+                    try? QuickSetup.save(QuickSetup(key: "simulator-fixture", libraryPath: nil,
+                                                    installed: QuickSetup.aliases), profile)
+                }
+            }
+            #endif
+            AddonRepository.shared.initialize()
+            AddonRepository.shared.reconcileQuickSetup(installCatalog: false)
+            _ = await PhoneSources.installMetadata(explicit: false)
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["EMBERDECK_VERIFY_ADDONS"] == "1" {
+                let file = URL.cachesDirectory.appending(path: "EmberdeckAddons.json")
+                for _ in 0..<15 {
+                    if Task.isCancelled { return }
+                    let labels = AddonRepository.shared.activeQuickSetupNames()
+                    if let data = try? JSONEncoder().encode(labels) {
+                        try? data.write(to: file, options: .atomic)
+                    }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+            #endif
+        }
     }
 }
 
