@@ -906,7 +906,7 @@ struct ContentView: View {
     private static let profileGateMinimumDuration: TimeInterval = 1.2
     /// Watchdog for maximum profile loading time (capped at 3.0 seconds).
     private static let profileGateTimeout: TimeInterval = 3.0
-    #if DEBUG && targetEnvironment(simulator)
+    #if targetEnvironment(simulator)
     @State private var selectedTab: TVTab = {
         switch ProcessInfo.processInfo.environment["EMBERDECK_TAB"] {
         case "genres": return .genres

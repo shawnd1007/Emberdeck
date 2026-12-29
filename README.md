@@ -48,7 +48,7 @@ xcodebuild -workspace tvosApp/NuvioTV.xcworkspace -scheme NuvioTV \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-The upstream workspace and scheme names are retained. The tvOS bundle is `com.shawndelegal.emberdeck.tv`. For debug simulator launches only, `SIMCTL_CHILD_EMBERDECK_TAB` can be set to `genres`, `services` or `addons` before launching via simctl.
+The upstream workspace and scheme names are retained. The tvOS bundle is `com.shawndelegal.emberdeck.tv`. For simulator launches only, `SIMCTL_CHILD_EMBERDECK_TAB` can be set to `genres`, `services` or `addons` before launching via simctl.
 
 **Checks**
 

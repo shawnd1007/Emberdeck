@@ -61,6 +61,7 @@ struct SetupView: View {
         .textInputAutocapitalization(.never).autocorrectionDisabled()
         .disabled(busy)
         .onAppear(perform: refresh)
+        .onChange(of: choice) { _, _ in status = "" }
         .onDisappear { operation?.cancel() }
         .navigationTitle("Quick Setup")
     }
