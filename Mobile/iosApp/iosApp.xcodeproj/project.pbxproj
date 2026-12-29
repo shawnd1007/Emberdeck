@@ -559,8 +559,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"$(inherited)",
-					"-framework",
 					"-lz",
+					"-framework",
 					SystemConfiguration,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.shawndelegal.emberdeck;
@@ -604,8 +604,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"$(inherited)",
-					"-framework",
 					"-lz",
+					"-framework",
 					SystemConfiguration,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.shawndelegal.emberdeck;

@@ -10205,7 +10205,7 @@ private struct IntegrationSettingsView: View {
 
                 if watchProgressSource != .nuvioSync {
                     SettingsToggleRow(
-                        title: L10n.string("tvos_settings_nuvio_sync_scrobble", fallback: "Nuvio Sync"),
+                        title: "Local history",
                         subtitle: L10n.string(
                             "tvos_settings_nuvio_sync_scrobble_subtitle",
                             fallback: "Also save playback progress and watched episodes when another source is selected."
@@ -10289,7 +10289,7 @@ private struct IntegrationSettingsView: View {
             ) {
                 SettingsTextFieldRow(
                     title: L10n.string("tvos_settings_simkl_client_id_title", fallback: "Simkl Client ID"),
-                    subtitle: L10n.string("tvos_settings_simkl_client_id_subtitle", fallback: "Create an API app at simkl.com/settings/developer — syncs with your Nuvio account"),
+                    subtitle: "Create an API app at simkl.com/settings/developer.",
                     placeholder: L10n.string("debrid_not_set", fallback: "Not set"),
                     text: $simklClientIDDraft,
                     onCommit: {
@@ -10376,7 +10376,7 @@ private struct IntegrationSettingsView: View {
             ) {
                 SettingsTextFieldRow(
                     title: L10n.string("tvos_settings_trakt_client_id", fallback: "Trakt Client ID"),
-                    subtitle: L10n.string("tvos_settings_trakt_client_id_subtitle", fallback: "Create an API app at trakt.tv/oauth/applications — syncs with your Nuvio account"),
+                    subtitle: "Create an API app at trakt.tv/oauth/applications.",
                     placeholder: L10n.string("debrid_not_set", fallback: "Not set"),
                     text: $traktClientIDDraft,
                     onCommit: {
@@ -16083,7 +16083,7 @@ private struct SimklConnectedSettingsSheet: View {
                         ) {
                             SettingsActionRow(
                                 title: L10n.string("tvos_settings_simkl_transfer_to_simkl", fallback: "Transfer to Simkl"),
-                                subtitle: L10n.string("tvos_settings_simkl_transfer_source_subtitle", fallback: "Choose Nuvio Sync or a connected Trakt account as the source"),
+                                subtitle: "Choose local history or a connected Trakt account.",
                                 value: viewModel.isTransferringHistory
                                     ? "\(viewModel.historyTransferProgress ?? 1)%"
                                     : L10n.string("tvos_settings_choose_source", fallback: "Choose Source"),
@@ -16125,7 +16125,7 @@ private struct SimklConnectedSettingsSheet: View {
                         ) {
                             SettingsActionRow(
                                 title: L10n.string("tvos_settings_simkl_transfer_to_plan_to_watch", fallback: "Transfer to Simkl Plan to Watch"),
-                                subtitle: L10n.string("tvos_settings_simkl_transfer_library_source_subtitle", fallback: "Choose Nuvio Library or a connected Trakt account as the source"),
+                                subtitle: "Choose your local library or a connected Trakt account.",
                                 value: viewModel.isTransferringLibrary
                                     ? "\(viewModel.libraryTransferProgress ?? 1)%"
                                     : L10n.string("tvos_settings_choose_source", fallback: "Choose Source"),
@@ -16167,7 +16167,7 @@ private struct SimklConnectedSettingsSheet: View {
                         ) {
                             SettingsActionRow(
                                 title: L10n.string("tvos_settings_simkl_transfer_progress_to_simkl", fallback: "Transfer Progress to Simkl"),
-                                subtitle: L10n.string("tvos_settings_simkl_transfer_source_subtitle", fallback: "Choose Nuvio Sync or a connected Trakt account as the source"),
+                                subtitle: "Choose local history or a connected Trakt account.",
                                 value: viewModel.isTransferringProgress
                                     ? "\(viewModel.progressTransferProgress ?? 1)%"
                                     : L10n.string("tvos_settings_choose_source", fallback: "Choose Source"),
@@ -16289,7 +16289,7 @@ private struct SimklConnectedSettingsSheet: View {
             isPresented: $showingHistoryTransferSources,
             titleVisibility: .visible
         ) {
-            Button(L10n.string("simkl_transfer_from_nuvio_sync", fallback: "From Nuvio Sync")) {
+            Button("From local history") {
                 viewModel.transferWatchHistory(from: .nuvioSync)
             }
             if viewModel.isTraktTransferAvailable {
@@ -16323,7 +16323,7 @@ private struct SimklConnectedSettingsSheet: View {
             isPresented: $showingProgressTransferSources,
             titleVisibility: .visible
         ) {
-            Button(L10n.string("simkl_transfer_from_nuvio_sync", fallback: "From Nuvio Sync")) {
+            Button("From local history") {
                 viewModel.transferProgress(from: .nuvioSync)
             }
             if viewModel.isTraktTransferAvailable {
@@ -24062,10 +24062,7 @@ private struct AddonsSettingsSection: View {
                 }
                 SettingsActionRow(
                     title: L10n.string("tvos_settings_refresh_addons", fallback: "Refresh Add-ons"),
-                    subtitle: L10n.string(
-                        "tvos_settings_refresh_addons_subtitle",
-                        fallback: "Sync add-ons from your account and reload manifests without clearing caches"
-                    ),
+                    subtitle: "Reload add-on information for this profile.",
                     value: isRefreshingAddons
                         ? L10n.string("action_syncing", fallback: "Syncing…")
                         : (refreshedAddonsStatus ?? L10n.string("action_refresh", fallback: "Refresh")),
@@ -24111,10 +24108,7 @@ private struct AddonsSettingsSection: View {
                     if AddonSetupWebKit.isAvailable {
                         SettingsActionRow(
                             title: L10n.string("tvos_settings_addon_install_browser_title", fallback: "Install Add-on via Browser"),
-                            subtitle: L10n.string(
-                                "tvos_settings_addon_install_browser_subtitle",
-                                fallback: "Type an add-on's address or pick a bookmark. Its Install button adds it to Nuvio."
-                            ),
+                            subtitle: "Enter an add-on address or choose a bookmark, then select Install.",
                             value: "",
                             accentColor: accentColor
                         ) {
@@ -24265,11 +24259,8 @@ private struct AddonsSettingsSection: View {
         isRefreshingAddons = true
         refreshedAddonsStatus = nil
         Task { @MainActor in
-            let synced = await NuvioSyncManager.current?.refreshAddonsNow() ?? false
-            if !synced {
-                await StremioManifestDataCache.shared.clear()
-                await StreamsRepository.clearManifestCache()
-            }
+            await StremioManifestDataCache.shared.clear()
+            await StreamsRepository.clearManifestCache()
             streamAddonManifestURL = ProfileSettings.current.string(forKey: SettingsKey.streamAddonManifestURL) ?? ""
             streamAddonManifestURLs = ProfileSettings.current.string(forKey: SettingsKey.streamAddonManifestURLs) ?? ""
             streamAddonManifestStates = ProfileSettings.current.string(forKey: SettingsKey.streamAddonManifestStates) ?? ""
@@ -25041,7 +25032,7 @@ private struct SyncedAddonSettingsRow: View {
                                 .font(.system(size: 15, weight: .medium))
                                 .foregroundColor(.white.opacity(0.4))
                         }
-                        Text(badge ?? L10n.string("tvos_settings_synced", fallback: "Synced"))
+                        Text(badge ?? "Installed")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(accentColor)
                     }
@@ -25171,10 +25162,7 @@ private struct PluginsSettingsSection: View {
         VStack(alignment: .leading, spacing: 28) {
             SettingsGroup(
                 title: L10n.string("tvos_settings_plugins", fallback: "Plugins"),
-                subtitle: L10n.string(
-                    "tvos_settings_plugins_group_subtitle",
-                    fallback: "Providers written in JavaScript that run on this Apple TV. The repository list syncs with your Nuvio account; provider settings stay on this device."
-                )
+                subtitle: "Providers run on this Apple TV. Repositories and settings stay on this device."
             ) {
                 SettingsTextFieldRow(
                     title: L10n.string("tvos_settings_plugin_repository_url", fallback: "Repository URL"),
@@ -25217,23 +25205,6 @@ private struct PluginsSettingsSection: View {
                     accentColor: accentColor
                 )
 
-                // Written only from the toggle: a profile that never chose leaves
-                // the account's copy alone (see PluginSettingsSync).
-                SettingsToggleRow(
-                    title: L10n.string("tvos_settings_plugins_sync", fallback: "Save to Nuvio Account"),
-                    subtitle: L10n.string(
-                        "tvos_settings_plugins_sync_subtitle",
-                        fallback: "Keep the providers' settings, API keys and passwords included, in this profile of your Nuvio account, so a reinstall or another Apple TV gets them back. Stored like debrid keys. Turning it off removes them from the account."
-                    ),
-                    isOn: Binding(
-                        get: { syncSettingsToAccount },
-                        set: { value in
-                            syncSettingsToAccount = value
-                            PluginSettingsSync.setSyncChoice(value)
-                        }
-                    ),
-                    accentColor: accentColor
-                )
 
                 SettingsActionRow(
                     title: L10n.string("tvos_settings_plugins_web_setup", fallback: "Set Up from a Computer"),
@@ -32909,23 +32880,6 @@ private struct UsenetSettingsSection: View {
                 action: { showingUsenetSettings = true }
             )
 
-            // Written only from the toggle: a profile that never chose leaves
-            // the account's copy alone (see UsenetSettingsSync).
-            SettingsToggleRow(
-                title: L10n.string("usenet_sync_title", fallback: "Save to Nuvio Account"),
-                subtitle: L10n.string(
-                    "usenet_sync_subtitle",
-                    fallback: "Keep these servers and their passwords in this profile of your Nuvio account, so a reinstall or another Apple TV gets them back. Passwords are stored like debrid keys. Turning it off removes them from the account."
-                ),
-                isOn: Binding(
-                    get: { syncToAccount },
-                    set: { value in
-                        syncToAccount = value
-                        UsenetSettings.setSyncChoice(value)
-                    }
-                ),
-                accentColor: accentColor
-            )
         }
         .onReceive(NotificationCenter.default.publisher(for: .usenetServersChanged)) { _ in
             model.reload()
@@ -33605,17 +33559,6 @@ private struct AIOStreamsHostSheet: View {
                     accentColor: accentColor
                 )
 
-                // Written only from here: an Apple TV that never chose leaves the
-                // account's copy alone (see AIOSettingsSync).
-                SettingsToggleRow(
-                    title: L10n.string("tvos_settings_aiostreams_save_account_title", fallback: "Save to Nuvio Account"),
-                    subtitle: L10n.string(
-                        "tvos_settings_aiostreams_save_account_subtitle",
-                        fallback: "Keep these settings and your configuration with its password in this profile of your Nuvio account, so a reinstall or another Apple TV gets them back (each runs its own AIOStreams). Stored like debrid keys. Turning it off removes them from the account."
-                    ),
-                    isOn: Binding(get: { aio.syncToAccount }, set: { aio.setSyncToAccount($0) }),
-                    accentColor: accentColor
-                )
 
                 SettingsActionRow(
                     title: L10n.string("tvos_settings_aiostreams_anime_searches_title", fallback: "Anime searches"),
